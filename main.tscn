@@ -1,6 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="PackedScene" path="res://excavator.tscn" id="1_excavator"]
+[ext_resource type="Texture2D" path="res://textures/prototype_light/texture_13.png" id="2_ground"]
+[ext_resource type="Script" path="res://excavator_camera.gd" id="3_camera"]
 
 [sub_resource type="Environment" id="Environment_site"]
 background_mode = 1
@@ -10,8 +12,10 @@ ambient_light_color = Color(0.67, 0.76, 0.88, 1)
 ambient_light_energy = 0.58
 
 [sub_resource type="StandardMaterial3D" id="Material_ground"]
-albedo_color = Color(0.36, 0.40, 0.43, 1)
+albedo_texture = ExtResource("2_ground")
 roughness = 0.94
+texture_filter = 5
+uv1_scale = Vector3(75, 75, 1)
 
 [sub_resource type="PlaneMesh" id="Plane_ground"]
 material = SubResource("Material_ground")
@@ -38,11 +42,10 @@ shadow_blur = 1.4
 directional_shadow_max_distance = 15.0
 directional_shadow_mode = 1
 
-[node name="Camera" type="Camera3D" parent="."]
-position = Vector3(6.2, 3.75, 4)
-rotation_degrees = Vector3(-18.7, 66.55, 0)
-projection = 1
+[node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("chassis", "upper_body")]
 current = true
-size = 3.65
-near = 0.05
-far = 75.0
+near = 0.03
+far = 160.0
+script = ExtResource("3_camera")
+chassis = NodePath("../Excavator")
+upper_body = NodePath("../Excavator/Model/Undercarriage/Base")

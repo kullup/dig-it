@@ -2,6 +2,16 @@
 
 Open `project.godot` in Godot 4 and press **F6** with `main.tscn` open, or **F5** from the project. Hold a key to move the arm and release it to hold the pose. Opposite keys for the same joint cancel. You can operate all three joints together.
 
+| Controls | Action |
+| --- | --- |
+| Shift + W / S | Drive forward / backward |
+| Shift + A / D | Turn the tracks and chassis left / right |
+| Shift + Q / E | Rotate the cab and arm left / right on the slew ring |
+| Tab | Switch between third person and the operator's seat |
+| Mouse | Orbit in third person or look around in first person |
+| Right click | Recenter the active view |
+| Escape / left click | Release / recapture the mouse |
+
 | Joint | Negative rotation | Positive rotation | Godot travel from asset rest | Initial play angle |
 | --- | --- | --- | --- | --- |
 | Boom | Q raises | A lowers | −32° to +1.5° | −9° |
@@ -18,4 +28,4 @@ All three hinges rotate about local **+X**. The model uses meters and faces **�
 
 The saved Blender pose is 0° at the boom and stick and −5° at the bucket. Godot treats that pose as 0° for each joint. The travel limits keep the bucket clear of the stick and constrain how close the arm can come to the ground. The boom, stick, and bucket cylinders pivot at their attachment pins. The bucket linkage uses fixed-length rocker and coupler links, and the hoses flex between their attachment frames.
 
-`excavator.tscn` wraps the imported model and owns the controller. Set the initial joint angles and speeds in the wrapper's Inspector. The Blender file keeps the source mesh and its materials in the hidden **Original Mesh** collection. The rig uses glTF-compatible versions of the procedural materials and retains the original logo.
+`excavator.tscn` wraps the imported model and owns the controller. Set the initial joint angles and movement speeds in the wrapper's Inspector. In the rigged Blender file, **Undercarriage** holds the tracks and blade, and **Base** pivots on the center of the slew ring. The cab, arm, and hoses follow **Base**. The Blender file keeps the source mesh and its materials in the hidden **Original Mesh** collection. The rig uses glTF-compatible versions of the procedural materials and retains the original logo.

@@ -2,11 +2,17 @@ extends Node3D
 
 const MIN_ANGLES := Vector3(-32.0, -76.0, -125.0)
 const MAX_ANGLES := Vector3(1.5, 0.0, 0.0)
+const BASE_PATH := ^"Model/Undercarriage/Base"
 
 @export var starting_angles_degrees := Vector3(-9.0, -34.0, -53.0)
 @export var speed_degrees_per_second := Vector3(26.0, 48.0, 64.0)
+@export var drive_speed := 2.0
+@export var track_turn_speed_degrees := 55.0
+@export var cab_turn_speed_degrees := 50.0
+@export var drive_limit := 71.0
 
-var _base: Node3D
+@onready var upper_body: Node3D = get_node_or_null(BASE_PATH)
+
 var _boom: Node3D
 var _stick: Node3D
 var _bucket: Node3D
@@ -52,22 +58,24 @@ func _ready() -> void:
 
 
 func _resolve_rig() -> bool:
-	_base = _require_node_3d(^"Model/Base")
-	_boom = _require_node_3d(^"Model/Base/Boom")
-	_stick = _require_node_3d(^"Model/Base/Boom/Stick")
-	_bucket = _require_node_3d(^"Model/Base/Boom/Stick/Bucket")
-	_rocker = _require_node_3d(^"Model/Base/Boom/Stick/Rocker")
-	_rocker_pin = _require_node_3d(^"Model/Base/Boom/Stick/Rocker/RockerPin")
-	_bucket_lug = _require_node_3d(^"Model/Base/Boom/Stick/Bucket/BucketLug")
-	_coupler = _require_node_3d(^"Model/Base/Boom/Stick/Rocker/RockerPin/Coupler")
-	_boom_barrel = _require_node_3d(^"Model/Base/BoomBarrel")
-	_boom_rod = _require_node_3d(^"Model/Base/Boom/BoomRod")
-	_stick_barrel = _require_node_3d(^"Model/Base/Boom/StickBarrel")
-	_stick_rod = _require_node_3d(^"Model/Base/Boom/Stick/StickRod")
-	_bucket_barrel = _require_node_3d(^"Model/Base/Boom/Stick/BucketBarrel")
-	_bucket_rod = _require_node_3d(^"Model/Base/Boom/Stick/Rocker/RockerPin/BucketRod")
-	var hose_path := ^"Model/Base/HoseSkin/Skeleton3D"
-	_hose_skin = get_node_or_null(hose_path) as Skeleton3D
+	if upper_body == null:
+		push_error("Excavator rig requires the upper body pivot at %s." % BASE_PATH)
+		return false
+	_boom = _require_node_3d(^"Boom")
+	_stick = _require_node_3d(^"Boom/Stick")
+	_bucket = _require_node_3d(^"Boom/Stick/Bucket")
+	_rocker = _require_node_3d(^"Boom/Stick/Rocker")
+	_rocker_pin = _require_node_3d(^"Boom/Stick/Rocker/RockerPin")
+	_bucket_lug = _require_node_3d(^"Boom/Stick/Bucket/BucketLug")
+	_coupler = _require_node_3d(^"Boom/Stick/Rocker/RockerPin/Coupler")
+	_boom_barrel = _require_node_3d(^"BoomBarrel")
+	_boom_rod = _require_node_3d(^"Boom/BoomRod")
+	_stick_barrel = _require_node_3d(^"Boom/StickBarrel")
+	_stick_rod = _require_node_3d(^"Boom/Stick/StickRod")
+	_bucket_barrel = _require_node_3d(^"Boom/Stick/BucketBarrel")
+	_bucket_rod = _require_node_3d(^"Boom/Stick/Rocker/RockerPin/BucketRod")
+	var hose_path := ^"HoseSkin/Skeleton3D"
+	_hose_skin = upper_body.get_node_or_null(hose_path) as Skeleton3D
 	if _hose_skin == null:
 		_missing_nodes.append("%s (Skeleton3D)" % hose_path)
 	if not _missing_nodes.is_empty():
@@ -81,7 +89,7 @@ func _resolve_rig() -> bool:
 
 
 func _require_node_3d(path: NodePath) -> Node3D:
-	var node := get_node_or_null(path) as Node3D
+	var node := upper_body.get_node_or_null(path) as Node3D
 	if node == null:
 		_missing_nodes.append("%s (Node3D)" % path)
 	return node
@@ -105,7 +113,7 @@ func _configure_bucket_linkage() -> bool:
 
 func _bind_hoses() -> bool:
 	var hose_frames := {
-		&"HoseBase": _base,
+		&"HoseBase": upper_body,
 		&"HoseBoom": _boom,
 		&"HoseStick": _stick,
 		&"HoseBoomBarrel": _boom_barrel,
@@ -126,6 +134,11 @@ func _bind_hoses() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	# Check the modifier independently so Shift can switch an already-held key.
+	if Input.is_key_pressed(KEY_SHIFT):
+		_drive(delta)
+		return
+
 	var direction := Vector3(
 		Input.get_axis(&"boom_raise", &"boom_lower"),
 		Input.get_axis(&"stick_extend", &"stick_tuck"),
@@ -136,6 +149,19 @@ func _physics_process(delta: float) -> void:
 	)
 	if next_angles != _angles and not _apply_pose(next_angles):
 		set_physics_process(false)
+
+
+func _drive(delta: float) -> void:
+	var throttle := Input.get_axis(&"stick_tuck", &"stick_extend")
+	var steering := Input.get_axis(&"bucket_curl", &"boom_lower")
+	var slew := Input.get_axis(&"bucket_uncurl", &"boom_raise")
+	rotate_y(steering * deg_to_rad(track_turn_speed_degrees) * delta)
+	upper_body.rotate_y(slew * deg_to_rad(cab_turn_speed_degrees) * delta)
+
+	# The excavator faces +Z. Constrain travel to the playable ground.
+	var next_position := position + basis.z * throttle * drive_speed * delta
+	position.x = clampf(next_position.x, -drive_limit, drive_limit)
+	position.z = clampf(next_position.z, -drive_limit, drive_limit)
 
 
 func _apply_pose(angles: Vector3) -> bool:

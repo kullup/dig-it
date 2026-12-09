@@ -1,0 +1,60 @@
+extends Camera3D
+
+const ORBIT_HOME := Vector2(deg_to_rad(65.0), deg_to_rad(23.0))
+const CAB_HOME := Vector2(PI, deg_to_rad(-12.0))
+
+@export var chassis: Node3D
+@export var upper_body: Node3D
+@export var cab_eye := Vector3(0.085, 1.19, 0.045)
+@export var orbit_distance := 6.5
+@export var mouse_sensitivity := 0.003
+
+var _first_person := false
+var _orbit := ORBIT_HOME
+var _look := CAB_HOME
+
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_update_view()
+
+
+func _process(_delta: float) -> void:
+	_update_view()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"toggle_camera"):
+		_first_person = not _first_person
+	elif event.is_action_pressed(&"recenter_camera"):
+		if _first_person:
+			_look = CAB_HOME
+		else:
+			_orbit = ORBIT_HOME
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed(&"ui_cancel"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var motion: Vector2 = event.screen_relative * mouse_sensitivity
+		if _first_person:
+			_look.x = wrapf(_look.x - motion.x, -PI, PI)
+			_look.y = clampf(_look.y - motion.y, deg_to_rad(-82.0), deg_to_rad(82.0))
+		else:
+			_orbit.x = wrapf(_orbit.x - motion.x, -PI, PI)
+			_orbit.y = clampf(_orbit.y + motion.y, deg_to_rad(6.0), deg_to_rad(80.0))
+
+
+func _update_view() -> void:
+	if _first_person:
+		var cab_transform := upper_body.global_transform
+		var look_basis := Basis.from_euler(Vector3(_look.y, _look.x, 0.0))
+		global_transform = Transform3D(cab_transform.basis * look_basis, cab_transform * cab_eye)
+		fov = 70.0
+	else:
+		var target := chassis.to_global(Vector3(0.0, 1.1, 0.35))
+		var offset := Basis.from_euler(Vector3(-_orbit.y, _orbit.x, 0.0)).z * orbit_distance
+		global_position = target + chassis.global_basis * offset
+		look_at(target)
+		fov = 48.0
