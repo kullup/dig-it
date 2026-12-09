@@ -1,0 +1,21 @@
+# Mini Excavator
+
+Open `project.godot` in Godot 4 and press **F6** with `main.tscn` open, or **F5** from the project. Hold a key to move the arm and release it to hold the pose. Opposite keys for the same joint cancel. You can operate all three joints together.
+
+| Joint | Negative rotation | Positive rotation | Godot travel from asset rest | Initial play angle |
+| --- | --- | --- | --- | --- |
+| Boom | Q raises | A lowers | −32° to +1.5° | −9° |
+| Stick | W extends | S tucks | −76° to 0° | −34° |
+| Bucket | E uncurls | D curls | −125° to 0° | −53° |
+
+All three hinges rotate about local **+X**. The model uses meters and faces **−Y** in Blender and **+Z** in Godot. At the source pose it is approximately 1.69 m wide, 4.12 m long, and 2.12 m high. Each pivot's position is the center of the corresponding pin, measured from the mesh.
+
+| Pivot | Blender pin center (X, Y, Z) in meters | Blender rotation limits |
+| --- | --- | --- |
+| Boom | (−0.13419, −0.78567, 0.82373) | −32° to +1.5° |
+| Stick | (−0.13419, −2.79864, 1.83340) | −76° to 0° |
+| Bucket | (−0.13419, −2.00205, 0.98071) | −130° to −5° |
+
+The saved Blender pose is 0° at the boom and stick and −5° at the bucket. Godot treats that pose as 0° for each joint. The travel limits keep the bucket clear of the stick and constrain how close the arm can come to the ground. The boom, stick, and bucket cylinders pivot at their attachment pins. The bucket linkage uses fixed-length rocker and coupler links, and the hoses flex between their attachment frames.
+
+`excavator.tscn` wraps the imported model and owns the controller. Set the initial joint angles and speeds in the wrapper's Inspector. The Blender file keeps the source mesh and its materials in the hidden **Original Mesh** collection. The rig uses glTF-compatible versions of the procedural materials and retains the original logo.
