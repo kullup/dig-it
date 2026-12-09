@@ -6,21 +6,22 @@ const MAX_ANGLES := Vector3(1.5, 0.0, 0.0)
 @export var starting_angles_degrees := Vector3(-9.0, -34.0, -53.0)
 @export var speed_degrees_per_second := Vector3(26.0, 48.0, 64.0)
 
-@onready var _base: Node3D = $Model/Base
-@onready var _boom: Node3D = $Model/Base/Boom
-@onready var _stick: Node3D = $Model/Base/Boom/Stick
-@onready var _bucket: Node3D = $Model/Base/Boom/Stick/Bucket
-@onready var _rocker: Node3D = $Model/Base/Boom/Stick/Rocker
-@onready var _rocker_pin: Node3D = $Model/Base/Boom/Stick/Rocker/RockerPin
-@onready var _bucket_lug: Node3D = $Model/Base/Boom/Stick/Bucket/BucketLug
-@onready var _coupler: Node3D = $Model/Base/Boom/Stick/Rocker/RockerPin/Coupler
-@onready var _boom_barrel: Node3D = $Model/Base/BoomBarrel
-@onready var _boom_rod: Node3D = $Model/Base/Boom/BoomRod
-@onready var _stick_barrel: Node3D = $Model/Base/Boom/StickBarrel
-@onready var _stick_rod: Node3D = $Model/Base/Boom/Stick/StickRod
-@onready var _bucket_barrel: Node3D = $Model/Base/Boom/Stick/BucketBarrel
-@onready var _bucket_rod: Node3D = $Model/Base/Boom/Stick/Rocker/RockerPin/BucketRod
-@onready var _hose_skin: Skeleton3D = $Model/Base/HoseSkin/Skeleton3D
+var _base: Node3D
+var _boom: Node3D
+var _stick: Node3D
+var _bucket: Node3D
+var _rocker: Node3D
+var _rocker_pin: Node3D
+var _bucket_lug: Node3D
+var _coupler: Node3D
+var _boom_barrel: Node3D
+var _boom_rod: Node3D
+var _stick_barrel: Node3D
+var _stick_rod: Node3D
+var _bucket_barrel: Node3D
+var _bucket_rod: Node3D
+var _hose_skin: Skeleton3D
+var _missing_nodes := PackedStringArray()
 
 var _angles := Vector3.ZERO
 var _boom_rest: Basis
@@ -41,18 +42,68 @@ class HoseBinding:
 
 
 func _ready() -> void:
+	set_physics_process(false)
+	if not _resolve_rig() or not _configure_bucket_linkage() or not _bind_hoses():
+		return
+
+	var initial_angles := starting_angles_degrees.clamp(MIN_ANGLES, MAX_ANGLES)
+	if _apply_pose(initial_angles):
+		set_physics_process(true)
+
+
+func _resolve_rig() -> bool:
+	_base = _require_node_3d(^"Model/Base")
+	_boom = _require_node_3d(^"Model/Base/Boom")
+	_stick = _require_node_3d(^"Model/Base/Boom/Stick")
+	_bucket = _require_node_3d(^"Model/Base/Boom/Stick/Bucket")
+	_rocker = _require_node_3d(^"Model/Base/Boom/Stick/Rocker")
+	_rocker_pin = _require_node_3d(^"Model/Base/Boom/Stick/Rocker/RockerPin")
+	_bucket_lug = _require_node_3d(^"Model/Base/Boom/Stick/Bucket/BucketLug")
+	_coupler = _require_node_3d(^"Model/Base/Boom/Stick/Rocker/RockerPin/Coupler")
+	_boom_barrel = _require_node_3d(^"Model/Base/BoomBarrel")
+	_boom_rod = _require_node_3d(^"Model/Base/Boom/BoomRod")
+	_stick_barrel = _require_node_3d(^"Model/Base/Boom/StickBarrel")
+	_stick_rod = _require_node_3d(^"Model/Base/Boom/Stick/StickRod")
+	_bucket_barrel = _require_node_3d(^"Model/Base/Boom/Stick/BucketBarrel")
+	_bucket_rod = _require_node_3d(^"Model/Base/Boom/Stick/Rocker/RockerPin/BucketRod")
+	var hose_path := ^"Model/Base/HoseSkin/Skeleton3D"
+	_hose_skin = get_node_or_null(hose_path) as Skeleton3D
+	if _hose_skin == null:
+		_missing_nodes.append("%s (Skeleton3D)" % hose_path)
+	if not _missing_nodes.is_empty():
+		push_error("Excavator rig requires these nodes: %s" % ", ".join(_missing_nodes))
+		return false
+
 	_boom_rest = _boom.basis
 	_stick_rest = _stick.basis
 	_bucket_rest = _bucket.basis
-	_rocker_rest = _rocker.basis
+	return true
 
+
+func _require_node_3d(path: NodePath) -> Node3D:
+	var node := get_node_or_null(path) as Node3D
+	if node == null:
+		_missing_nodes.append("%s (Node3D)" % path)
+	return node
+
+
+func _configure_bucket_linkage() -> bool:
+	_rocker_rest = _rocker.basis
 	var rocker_arm := _in_hinge_plane(_rocker_rest * _rocker_pin.position)
-	var lug_offset := _in_hinge_plane(_stick.to_local(_bucket_lug.global_position) - _rocker.position)
+	var lug_offset := _bucket_lug_offset(_bucket_rest)
 	_rocker_radius = rocker_arm.length()
 	_rocker_rest_heading = rocker_arm.angle()
 	_link_length = lug_offset.distance_to(rocker_arm)
-	_link_branch = signf(lug_offset.cross(rocker_arm))
+	var branch := lug_offset.cross(rocker_arm)
+	_link_branch = signf(branch)
+	if (not rocker_arm.is_finite() or not lug_offset.is_finite()
+		or is_zero_approx(_rocker_radius) or is_zero_approx(_link_length) or is_zero_approx(branch)):
+		push_error("Excavator rig has degenerate bucket linkage dimensions at rest.")
+		return false
+	return true
 
+
+func _bind_hoses() -> bool:
 	var hose_frames := {
 		&"HoseBase": _base,
 		&"HoseBoom": _boom,
@@ -61,15 +112,17 @@ func _ready() -> void:
 		&"HoseStickBarrel": _stick_barrel,
 	}
 	for bone_name: StringName in hose_frames:
+		var bone_index := _hose_skin.find_bone(bone_name)
+		if bone_index == -1 or _hose_skin.get_bone_parent(bone_index) != -1:
+			push_error("Excavator rig requires a root hose bone named %s." % bone_name)
+			return false
 		var binding := HoseBinding.new()
-		binding.bone_index = _hose_skin.find_bone(bone_name)
+		binding.bone_index = bone_index
 		binding.frame = hose_frames[bone_name]
 		binding.frame_to_bone = (binding.frame.global_transform.affine_inverse()
 			* _hose_skin.global_transform * _hose_skin.get_bone_rest(binding.bone_index))
 		_hose_bindings.append(binding)
-
-	_angles = starting_angles_degrees.clamp(MIN_ANGLES, MAX_ANGLES)
-	_apply_pose()
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -81,25 +134,54 @@ func _physics_process(delta: float) -> void:
 	var next_angles := (_angles + direction * speed_degrees_per_second * delta).clamp(
 		MIN_ANGLES, MAX_ANGLES
 	)
-	if next_angles != _angles:
-		_angles = next_angles
-		_apply_pose()
+	if next_angles != _angles and not _apply_pose(next_angles):
+		set_physics_process(false)
 
 
-func _apply_pose() -> void:
-	_boom.basis = _boom_rest * Basis(Vector3.RIGHT, deg_to_rad(_angles.x))
-	_stick.basis = _stick_rest * Basis(Vector3.RIGHT, deg_to_rad(_angles.y))
-	_bucket.basis = _bucket_rest * Basis(Vector3.RIGHT, deg_to_rad(_angles.z))
+func _apply_pose(angles: Vector3) -> bool:
+	var bucket_basis := _bucket_rest * Basis(Vector3.RIGHT, deg_to_rad(angles.z))
+	var rocker_angle := _solve_rocker_angle(bucket_basis)
+	if not is_finite(rocker_angle):
+		push_error("Excavator bucket linkage cannot reach %.2f degrees from rest." % angles.z)
+		return false
 
+	_angles = angles
+	_apply_joint_rotations(angles, bucket_basis)
+	_apply_bucket_linkage(rocker_angle)
+	_update_cylinders()
+	_update_hoses()
+	return true
+
+
+func _apply_joint_rotations(angles: Vector3, bucket_basis: Basis) -> void:
+	_boom.basis = _boom_rest * Basis(Vector3.RIGHT, deg_to_rad(angles.x))
+	_stick.basis = _stick_rest * Basis(Vector3.RIGHT, deg_to_rad(angles.y))
+	_bucket.basis = bucket_basis
+
+
+func _solve_rocker_angle(bucket_basis: Basis) -> float:
 	# Find the pin shared by the rocker and coupler on the authored side of the linkage.
-	var lug_offset := _in_hinge_plane(_stick.to_local(_bucket_lug.global_position) - _rocker.position)
+	var lug_offset := _bucket_lug_offset(bucket_basis)
 	var distance := lug_offset.length()
+	if is_zero_approx(distance):
+		return NAN
 	var cosine := (distance * distance + _rocker_radius * _rocker_radius
 		- _link_length * _link_length) / (2.0 * distance * _rocker_radius)
-	var rocker_angle := lug_offset.angle() + _link_branch * acos(clampf(cosine, -1.0, 1.0))
+	if absf(cosine) > 1.0 and not is_equal_approx(absf(cosine), 1.0):
+		return NAN
+	return lug_offset.angle() + _link_branch * acos(clampf(cosine, -1.0, 1.0))
+
+
+func _bucket_lug_offset(bucket_basis: Basis) -> Vector2:
+	return _in_hinge_plane(_bucket.position + bucket_basis * _bucket_lug.position - _rocker.position)
+
+
+func _apply_bucket_linkage(rocker_angle: float) -> void:
 	_rocker.basis = _rocker_rest * Basis(Vector3.RIGHT, rocker_angle - _rocker_rest_heading)
 	_aim_at_pin(_coupler, _bucket_lug)
 
+
+func _update_cylinders() -> void:
 	_aim_at_pin(_boom_barrel, _boom_rod)
 	_aim_at_pin(_boom_rod, _boom_barrel)
 	_aim_at_pin(_stick_barrel, _stick_rod)
@@ -107,6 +189,8 @@ func _apply_pose() -> void:
 	_aim_at_pin(_bucket_barrel, _bucket_rod)
 	_aim_at_pin(_bucket_rod, _bucket_barrel)
 
+
+func _update_hoses() -> void:
 	# Keep the hose weights attached to the same rigid frames as in Blender.
 	var world_to_skin := _hose_skin.global_transform.affine_inverse()
 	for binding in _hose_bindings:

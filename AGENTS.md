@@ -22,7 +22,7 @@ Rig `mini-excavator.blend` and create a new Godot 4 project that opens to a play
 
 ## 2. Build the Godot prototype
 
-- Create the project in `godot/` and place the exported `.glb` inside it. Create a main scene with a flat ground plane, an excavator instance resting on it, a light, and a fixed three-quarter camera that shows all three joints throughout normal operation.
+- Open `project.godot` at the repository root and keep the exported `.glb` in `assets/`. Create a main scene with a flat ground plane, an excavator instance resting on it, a light, and a fixed three-quarter camera that shows all three joints throughout normal operation.
 - Add the six actions in Godot's Input Map. Attach the controller to a wrapper scene so the controller survives asset reimports. Resolve the imported `Boom`, `Stick`, and `Bucket` pivots from the wrapper.
 - On each physics tick, read the paired actions for each joint. Advance the joint angle at a configurable speed using elapsed time, clamp it to the measured limits, and apply it about the hinge's local axis relative to its rest pose. Releasing both keys holds the current angle. Holding both directions for a joint cancels its motion. Different joints can move at the same time.
 
@@ -31,6 +31,6 @@ Rig `mini-excavator.blend` and create a new Godot 4 project that opens to a play
 - Run the main scene from a fresh project import. Confirm the excavator sits on the ground, its materials load, and the camera shows the entire arm.
 - Test each key from a neutral pose, then hold it until the corresponding limit. Confirm the motion matches the table, stops cleanly, and reverses immediately on the paired key.
 - Confirm the boom carries the stick and bucket, the stick carries the bucket, and the bucket key moves only the bucket and its linkage. Check that the base remains stationary, releasing a key holds the pose, opposite keys cancel, and multiple joints can move together.
-- Deliver `mini-excavator-rigged.blend`, the `.glb` inside `godot/`, and the playable Godot project with its main scene configured.
+- Deliver `mini-excavator-rigged.blend`, the `.glb` in `assets/`, and the playable Godot project at the repository root with its main scene configured.
 
 Use the Blender and Godot MCP tools where they help with inspection, editing, or verification. If a needed MCP is unavailable or fails, tell the user which step it affects and continue with the local editor or command line where available.
