@@ -33,7 +33,7 @@ Lower the blade with **F** until its edge is just above the ground, then hold **
 
 The wall to the right of the soil pile is 3 m wide, 1.5 m high and one brick thick. From the starting pose, hold **Shift + Q** for about a second to point the bucket at the wall. Hold **W + E** for just under a second to reach into the wall, then **A** to rake down through the bricks. Bricks above a gap fall when they lose their support.
 
-To pick up the debris, bring the open bucket down beside the loose bricks. Hold **S + D** to scoop, then **Q** to lift. Slew the cab with **Shift + Q** or **Shift + E** with the bucket curled to carry the load. Use **W + E** to tip the bricks out. Restart the scene to rebuild the wall.
+To pick up the debris, bring the open bucket down beside the loose bricks. Hold **S + D** to scoop, then **Q** to lift. Slew the cab with **Shift + Q** or **Shift + E** with the bucket curled to carry the load. Use **W + E** to tip the bricks out. Loose bricks come to rest and move again on contact with the boom, stick, or bucket. Restart the scene to rebuild the wall.
 
 | Joint | Negative rotation | Positive rotation | Godot travel from asset rest | Initial play angle |
 | --- | --- | --- | --- | --- |

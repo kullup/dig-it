@@ -78,11 +78,12 @@ recenter_camera={
 3d_physics/layer_1="Terrain"
 3d_physics/layer_2="Bonded bricks"
 3d_physics/layer_3="Loose bricks"
-3d_physics/layer_4="Bucket"
+3d_physics/layer_4="Excavator arm"
 
 [physics]
 
 common/physics_interpolation=true
+3d/physics_engine="Jolt Physics"
 
 [rendering]
 

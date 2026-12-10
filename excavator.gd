@@ -10,7 +10,7 @@ const BLADE_WIDTH := 1.59
 const BLADE_LIMITS := Vector2(-26.0, 9.0)
 const SoilPile := preload("res://soil_pile.gd")
 const BucketSoil := preload("res://excavator_bucket_soil.gd")
-const BucketBricks := preload("res://excavator_bucket_bricks.gd")
+const ArmBricks := preload("res://excavator_arm_bricks.gd")
 const Parcours := preload("res://parcours.gd")
 const Tracks := preload("res://excavator_tracks.gd")
 const GroundContact := preload("res://excavator_contact.gd")
@@ -81,7 +81,7 @@ var _contact: GroundContact
 var _drive_velocity := 0.0
 var _turn_input := 0.0
 var _bucket_soil: BucketSoil
-var _bucket_bricks: BucketBricks
+var _arm_bricks: ArmBricks
 
 
 class HoseBinding:
@@ -102,7 +102,7 @@ func _ready() -> void:
 		_contact = GroundContact.new(_hard_surface, _loose_depth)
 		var tools := _tool_contacts()
 		_solve_contact(1.0 / 60.0, global_transform, tools, tools)
-		_bucket_bricks = BucketBricks.new(_bucket)
+		_arm_bricks = ArmBricks.new(_boom, _stick, _bucket)
 		if soil_pile != null:
 			_bucket_soil = BucketSoil.new(_bucket, soil_pile)
 		set_physics_process(true)
@@ -237,7 +237,7 @@ func _physics_process(delta: float) -> void:
 	if not is_zero_approx(blade_input):
 		_update_blade(_blade_angle + blade_input * blade_speed_degrees_per_second * delta)
 	_solve_contact(delta, previous, previous_tools, _tool_contacts())
-	_bucket_bricks.step(delta)
+	_arm_bricks.step(delta)
 	var movement := global_position - previous.origin
 	var forward := (previous.basis.z + global_basis.z).normalized()
 	var belt_distance := movement.dot(forward) / maxf(_contact.pose.basis.z.slide(Vector3.UP).length(), 0.75)

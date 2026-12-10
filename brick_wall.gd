@@ -3,7 +3,7 @@ extends Node3D
 
 const BONDED_LAYER := 2
 const LOOSE_LAYER := 4
-const BUCKET_LAYER := 8
+const ARM_LAYER := 8
 const COLUMNS := 12
 const COURSES := 20
 const BRICK_WIDTH := 0.25
@@ -82,7 +82,7 @@ func _add_brick(center: Vector3, mesh: BoxMesh, shape: BoxShape3D,
 	brick.mass = mesh.size.x * mesh.size.y * mesh.size.z * 1750.0
 	brick.physics_material_override = _material
 	brick.collision_layer = BONDED_LAYER
-	brick.collision_mask = 1 | BONDED_LAYER | LOOSE_LAYER | BUCKET_LAYER
+	brick.collision_mask = 1 | BONDED_LAYER | LOOSE_LAYER | ARM_LAYER
 	brick.continuous_cd = true
 	if not Engine.is_editor_hint():
 		var collision := CollisionShape3D.new()
