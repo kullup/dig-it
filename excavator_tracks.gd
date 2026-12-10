@@ -15,16 +15,16 @@ const PRINT_LIMIT := 4096
 var _undercarriage: MeshInstance3D
 var _belt_material: ShaderMaterial
 var _belt_travel := Vector2.ZERO
-var _ground_height: float
+var _surface_height: Callable
 var _prints: MultiMesh
 var _next_print := 0
 var _print_count := 0
 var _print_distance := Vector4.ZERO
 
 
-func configure(undercarriage: MeshInstance3D, ground_height: float) -> void:
+func configure(undercarriage: MeshInstance3D, surface_height: Callable) -> void:
 	_undercarriage = undercarriage
-	_ground_height = ground_height
+	_surface_height = surface_height
 	for surface in undercarriage.mesh.get_surface_count():
 		var rubber := undercarriage.get_active_material(surface) as StandardMaterial3D
 		if rubber == null or rubber.resource_name != "Rubber PBR":
@@ -61,26 +61,22 @@ func configure(undercarriage: MeshInstance3D, ground_height: float) -> void:
 	trail.global_transform = Transform3D.IDENTITY
 
 
-func advance(previous: Transform3D, current: Transform3D, yaw: float) -> void:
-	if _belt_material == null:
+func advance(previous: Transform3D, drive_distance: float, yaw: float) -> void:
+	if _belt_material == null or (is_zero_approx(drive_distance) and is_zero_approx(yaw)):
 		return
-	var movement := current.origin - previous.origin
-	if movement.is_zero_approx() and is_zero_approx(yaw):
-		return
-
-	var forward := (previous.basis.z + current.basis.z).normalized()
-	var drive_distance := movement.dot(forward)
-	var chassis_to_track := current.affine_inverse() * _undercarriage.global_transform
+	var current := _undercarriage.global_transform
 	for side in 2:
 		var track_x := TRACK_CENTERS[side]
 		# Rotating about +Y moves the positive-X belt in the -Z direction.
 		var travel := drive_distance - yaw * track_x
 		_belt_travel[side] = fposmod(_belt_travel[side] + travel, BELT_LENGTH)
 
-		var rear := chassis_to_track * Vector3(track_x, 0.0, CONTACT_ENDS.x)
-		var front := chassis_to_track * Vector3(track_x, 0.0, CONTACT_ENDS.y)
-		var rear_grounded := (current * rear).y - _ground_height <= CONTACT_CLEARANCE
-		var front_grounded := (current * front).y - _ground_height <= CONTACT_CLEARANCE
+		var rear := Vector3(track_x, 0.0, CONTACT_ENDS.x)
+		var front := Vector3(track_x, 0.0, CONTACT_ENDS.y)
+		var rear_point := current * rear
+		var front_point := current * front
+		var rear_grounded := rear_point.y - float(_surface_height.call(rear_point)) <= CONTACT_CLEARANCE
+		var front_grounded := front_point.y - float(_surface_height.call(front_point)) <= CONTACT_CLEARANCE
 		var tight_turn := absf(drive_distance) < absf(yaw) * CONTACT_ENDS.length()
 		# Stamp at the exits of the contact patch. Both ends can scrub in a tight turn.
 		_trace(side * 2, previous, current, rear, rear_grounded and (
@@ -106,8 +102,15 @@ func _trace(index: int, previous: Transform3D, current: Transform3D, point: Vect
 	while next <= distance:
 		var fraction := next / distance
 		var origin := start.lerp(end, fraction)
-		origin.y = _ground_height + 0.004
-		var orientation := previous.basis.slerp(current.basis, fraction)
+		origin.y = float(_surface_height.call(origin))
+		var heading := previous.basis.z.lerp(current.basis.z, fraction)
+		var span := 0.035
+		var rise_x := float(_surface_height.call(origin + Vector3.RIGHT * span)) - origin.y
+		var rise_z := float(_surface_height.call(origin + Vector3.BACK * span)) - origin.y
+		var up := Vector3(-rise_x, span, -rise_z).normalized()
+		var forward := heading.slide(up).normalized()
+		var orientation := Basis(up.cross(forward), up, forward)
+		origin += up * 0.005
 		_prints.set_instance_transform(_next_print, Transform3D(orientation, origin))
 		_next_print = (_next_print + 1) % PRINT_LIMIT
 		_print_count = mini(_print_count + 1, PRINT_LIMIT)

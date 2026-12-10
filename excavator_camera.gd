@@ -4,6 +4,7 @@ const ORBIT_HOME := Vector2(deg_to_rad(65.0), deg_to_rad(23.0))
 const CAB_HOME := Vector2(PI, deg_to_rad(-12.0))
 
 @export var chassis: Node3D
+@export var chassis_model: Node3D
 @export var upper_body: Node3D
 @export var cab_eye := Vector3(0.085, 1.19, 0.045)
 @export var orbit_distance := 7.1
@@ -54,6 +55,8 @@ func _update_view() -> void:
 		fov = 70.0
 	else:
 		var target := chassis.to_global(Vector3(0.0, 1.0, 1.25))
+		if chassis_model != null:
+			target.y += chassis_model.global_position.y - chassis.global_position.y
 		var offset := Basis.from_euler(Vector3(-_orbit.y, _orbit.x, 0.0)).z * orbit_distance
 		global_position = target + chassis.global_basis * offset
 		look_at(target)

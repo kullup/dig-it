@@ -16,7 +16,9 @@ The two belts circulate as you drive or turn, leaving dirt tread marks on the gr
 
 ### Driving the obstacle course
 
-The yellow-edged course runs beside the digging pile. From spawn, use **Shift + D** to turn toward it, drive over with **Shift + W**, then line up with the lane. Start at the two low humps and continue over the tabletop ramp and terraced ridge. The tracks follow the slopes and the chassis pitches or rolls as you cross them. Use **Q** and **D** without Shift to raise the boom and curl the bucket for clearance before climbing.
+Start at the near end of the yellow-edged lane beside the pile. Use **Shift + S** to back up a few meters, **Shift + D** to turn toward the lane, and **Shift + W** to drive across. Turn back with **Shift + A** to line up with the course. Raise the boom with **Q** and curl the bucket with **D** before climbing.
+
+Cross the twin rollers, climb the tabletop, then steer through the alternating banks. Climbing slows the tracks, the chassis rocks when one track climbs higher than the other, and releasing the throttle brings the machine to a stop on the slope. You can run the course in either direction.
 
 ### Digging the pile
 
