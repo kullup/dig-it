@@ -73,6 +73,13 @@ recenter_camera={
 ]
 }
 
+[layer_names]
+
+3d_physics/layer_1="Terrain"
+3d_physics/layer_2="Bonded bricks"
+3d_physics/layer_3="Loose bricks"
+3d_physics/layer_4="Bucket"
+
 [physics]
 
 common/physics_interpolation=true

@@ -29,6 +29,12 @@ The teeth cut a groove across their width and slow down under load. Loose soil s
 
 Lower the blade with **F** until its edge is just above the ground, then hold **Shift + W** to push a ridge of soil ahead of it. Lowering it farther against the ground can lift the front of the tracks. With the blade raised, the machine can climb onto the pile. Its weight bears on the tracks and the underside of the chassis, and the tracks leave shallow ruts in the loose soil.
 
+### Demolishing the brick wall
+
+The wall to the right of the soil pile is 3 m wide, 1.5 m high and one brick thick. From the starting pose, hold **Shift + Q** for about a second to point the bucket at the wall. Hold **W + E** for just under a second to reach into the wall, then **A** to rake down through the bricks. Bricks above a gap fall when they lose their support.
+
+To pick up the debris, bring the open bucket down beside the loose bricks. Hold **S + D** to scoop, then **Q** to lift. Slew the cab with **Shift + Q** or **Shift + E** with the bucket curled to carry the load. Use **W + E** to tip the bricks out. Restart the scene to rebuild the wall.
+
 | Joint | Negative rotation | Positive rotation | Godot travel from asset rest | Initial play angle |
 | --- | --- | --- | --- | --- |
 | Boom | Q raises | A lowers | −32° to +20° | −9° |

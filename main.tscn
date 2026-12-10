@@ -1,10 +1,11 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="PackedScene" path="res://excavator.tscn" id="1_excavator"]
 [ext_resource type="Texture2D" path="res://textures/prototype_light/texture_13.png" id="2_ground"]
 [ext_resource type="Script" path="res://excavator_camera.gd" id="3_camera"]
 [ext_resource type="Script" path="res://soil_pile.gd" id="4_soil"]
 [ext_resource type="Script" path="res://parcours.gd" id="5_course"]
+[ext_resource type="Script" path="res://brick_wall.gd" id="6_wall"]
 
 [sub_resource type="Environment" id="Environment_site"]
 background_mode = 1
@@ -22,6 +23,8 @@ uv1_scale = Vector3(75, 75, 1)
 [sub_resource type="PlaneMesh" id="Plane_ground"]
 material = SubResource("Material_ground")
 size = Vector2(150, 150)
+
+[sub_resource type="WorldBoundaryShape3D" id="Shape_ground"]
 
 [sub_resource type="StandardMaterial3D" id="Material_sign"]
 albedo_color = Color(0.105, 0.098, 0.07, 1)
@@ -43,6 +46,12 @@ environment = SubResource("Environment_site")
 [node name="Ground" type="MeshInstance3D" parent="."]
 cast_shadow = 0
 mesh = SubResource("Plane_ground")
+
+[node name="SolidGround" type="StaticBody3D" parent="Ground"]
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground/SolidGround"]
+shape = SubResource("Shape_ground")
 
 [node name="SoilPile" type="Node3D" parent="." node_paths=PackedStringArray("parcours")]
 position = Vector3(-0.13, 0, 3.43)
@@ -71,6 +80,11 @@ modulate = Color(1, 0.85, 0.53, 1)
 text = "DRIVE COURSE"
 font_size = 42
 outline_size = 0
+
+[node name="BrickWall" type="Node3D" parent="."]
+position = Vector3(2.75, 0, 2.48)
+rotation_degrees = Vector3(0, 48, 0)
+script = ExtResource("6_wall")
 
 [node name="Excavator" parent="." node_paths=PackedStringArray("soil_pile", "parcours") instance=ExtResource("1_excavator")]
 position = Vector3(0, 0.00066, 0)

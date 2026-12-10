@@ -1,6 +1,6 @@
 extends Camera3D
 
-const ORBIT_HOME := Vector2(deg_to_rad(65.0), deg_to_rad(23.0))
+const ORBIT_HOME := Vector2(deg_to_rad(145.0), deg_to_rad(24.0))
 const CAB_HOME := Vector2(PI, deg_to_rad(-12.0))
 
 @export var chassis: Node3D
