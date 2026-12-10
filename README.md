@@ -14,6 +14,10 @@ Open `project.godot` in Godot 4 and press **F6** with `main.tscn` open, or **F5*
 
 The two belts circulate as you drive or turn, leaving dirt tread marks on the ground. The oldest marks are reused during long drives.
 
+### Driving the obstacle course
+
+The yellow-edged course runs beside the digging pile. From spawn, use **Shift + D** to turn toward it, drive over with **Shift + W**, then line up with the lane. Start at the two low humps and continue over the tabletop ramp and terraced ridge. The tracks follow the slopes and the chassis pitches or rolls as you cross them. Use **Q** and **D** without Shift to raise the boom and curl the bucket for clearance before climbing.
+
 ### Digging the pile
 
 From the starting position, hold **W + E** for about three quarters of a second to reach out and open the bucket. Hold **A** until the teeth enter the pile. Use **S + D** to pull the teeth through the soil, then **Q + D** to raise and curl the bucket. To dump beside the pile, slew the cab with **Shift + Q** or **Shift + E**, then extend and open with **W + E**.

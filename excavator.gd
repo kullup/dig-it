@@ -7,8 +7,11 @@ const UNDERCARRIAGE_PATH := ^"Model/Undercarriage/UndercarriageMesh"
 const MAX_CHASSIS_TIP := deg_to_rad(18.0)
 const CONTACT_SOLVE_STEPS := 14
 const BUCKET_CLEARANCE := 0.0001
+const TERRAIN_CHECK_REACH := 5.0
 const SoilPile := preload("res://soil_pile.gd")
 const BucketSoil := preload("res://excavator_bucket_soil.gd")
+const Parcours := preload("res://parcours.gd")
+const Tracks := preload("res://excavator_tracks.gd")
 
 @export var starting_angles_degrees := Vector3(-9.0, -34.0, -53.0)
 @export var speed_degrees_per_second := Vector3(26.0, 48.0, 64.0)
@@ -18,6 +21,7 @@ const BucketSoil := preload("res://excavator_bucket_soil.gd")
 @export var drive_limit := 71.0
 @export var ground_height := 0.0
 @export var soil_pile: SoilPile
+@export var parcours: Parcours
 
 @onready var upper_body: Node3D = get_node_or_null(BASE_PATH)
 @onready var _model: Node3D = $Model
@@ -53,7 +57,8 @@ var _model_rest: Transform3D
 var _bucket_mesh: MeshInstance3D
 var _bucket_support := PackedVector3Array()
 var _ground_support := PackedVector3Array()
-var _rest_ground_height: float
+var _track_corners := PackedVector3Array()
+var _course_elevation := 0.0
 var _bucket_soil: BucketSoil
 
 
@@ -187,12 +192,17 @@ func _drive(delta: float) -> void:
 	rotate_y(yaw)
 	if not is_zero_approx(slew):
 		upper_body.rotate_y(slew * deg_to_rad(cab_turn_speed_degrees) * delta)
-		_solve_ground_contact()
 
 	# The excavator faces +Z. Constrain travel to the playable ground.
 	var next_position := position + basis.z * throttle * drive_speed * delta
 	position.x = clampf(next_position.x, -drive_limit, drive_limit)
 	position.z = clampf(next_position.z, -drive_limit, drive_limit)
+	if parcours != null:
+		var elevation := parcours.height_above_ground(global_position)
+		global_position.y += elevation - _course_elevation
+		_course_elevation = elevation
+	if previous != global_transform or not is_zero_approx(slew):
+		_solve_ground_contact()
 	_tracks.advance(previous, global_transform, yaw)
 
 
@@ -230,7 +240,11 @@ func _cache_ground_support() -> bool:
 	var mesh_to_chassis := global_transform.affine_inverse() * undercarriage.global_transform
 	_ground_support = mesh_to_chassis * chassis_hull.points
 	_bucket_support = bucket_hull.points
-	_rest_ground_height = _lowest_projection(_ground_support, Vector3.UP)
+	for track_x in [Tracks.TRACK_CENTERS.x, Tracks.TRACK_CENTERS.y]:
+		for track_z in [Tracks.CONTACT_ENDS.x, Tracks.CONTACT_ENDS.y]:
+			_track_corners.append(mesh_to_chassis * Vector3(track_x, 0.0, track_z))
+		# A crest can pass between the two ends of a track.
+		_ground_support.append(mesh_to_chassis * Vector3(track_x, 0.0, 0.0))
 	_tracks.configure(undercarriage, ground_height)
 	return true
 
@@ -239,40 +253,70 @@ func _solve_ground_contact() -> void:
 	# Work in the level chassis frame so the previous tick's lift cannot affect contact.
 	var bucket_to_chassis := (_model_rest * _model.global_transform.affine_inverse()
 		* _bucket_mesh.global_transform)
-	var level_bucket := _bucket_height(bucket_to_chassis, Vector3.UP)
-	var local_ground := to_local(Vector3(0.0, ground_height, 0.0)).y
-	if level_bucket >= _rest_ground_height:
-		_model.transform = _model_rest
-		_model.position.y += local_ground - _rest_ground_height
-		return
+	var near_course := parcours != null and parcours.is_near(global_position, TERRAIN_CHECK_REACH)
+	var ground_basis := _track_ground_basis() if near_course else Basis.IDENTITY
+	var contact_basis := ground_basis
+	var clearance := _support_clearance(contact_basis, bucket_to_chassis, near_course)
+	if clearance.y < clearance.x:
+		var reach := bucket_to_chassis.origin
+		reach.y = 0.0
+		var tip_axis := reach.normalized().cross(Vector3.UP)
+		if not tip_axis.is_zero_approx():
+			# Tip away from the bucket until the bucket and tracks share the load.
+			var low := 0.0
+			var high := MAX_CHASSIS_TIP
+			for step in CONTACT_SOLVE_STEPS:
+				var angle := (low + high) * 0.5
+				var candidate := ground_basis * Basis(tip_axis, angle)
+				var gap := _support_clearance(candidate, bucket_to_chassis, near_course)
+				if gap.y < gap.x:
+					low = angle
+				else:
+					high = angle
+			contact_basis = ground_basis * Basis(tip_axis, high)
+			clearance = _support_clearance(contact_basis, bucket_to_chassis, near_course)
 
-	var reach := bucket_to_chassis.origin
-	reach.y = 0.0
-	reach = reach.normalized()
-
-	# Pitch away from the bucket until it and the far side of the chassis share a plane.
-	var low := 0.0
-	var high := MAX_CHASSIS_TIP
-	for step in CONTACT_SOLVE_STEPS:
-		var angle := (low + high) * 0.5
-		var up := Vector3.UP * cos(angle) + reach * sin(angle)
-		if _bucket_height(bucket_to_chassis, up) < _lowest_projection(_ground_support, up):
-			low = angle
-		else:
-			high = angle
-
-	var tip := Basis(reach.cross(Vector3.UP), high)
-	var up := tip.transposed() * Vector3.UP
-	# If the pitch limit is reached, the bucket takes the remaining vertical load.
-	var lowest := minf(_bucket_height(bucket_to_chassis, up), _lowest_projection(_ground_support, up))
-	_model.transform = Transform3D(tip, Vector3.UP * (local_ground - lowest)) * _model_rest
+	var lift := -minf(clearance.x, clearance.y)
+	_model.transform = Transform3D(contact_basis, Vector3.UP * lift) * _model_rest
 
 
-func _bucket_height(bucket_to_chassis: Transform3D, up: Vector3) -> float:
-	var bucket_up := bucket_to_chassis.basis.transposed() * up
-	# Allow for the convex hull's floating-point error at the teeth.
-	return (up.dot(bucket_to_chassis.origin) + _lowest_projection(_bucket_support, bucket_up)
-		- BUCKET_CLEARANCE)
+func _track_ground_basis() -> Basis:
+	var contacts := PackedVector3Array()
+	for corner in _track_corners:
+		var point := to_global(corner)
+		point.y = ground_height + parcours.height_above_ground(point)
+		contacts.append(to_local(point))
+	var across := (contacts[2] + contacts[3]) - (contacts[0] + contacts[1])
+	var forward := (contacts[1] + contacts[3]) - (contacts[0] + contacts[2])
+	var up := forward.cross(across).normalized()
+	var heading := Vector3.RIGHT.cross(up).normalized()
+	return Basis(up.cross(heading), up, heading)
+
+
+func _support_clearance(pose: Basis, bucket_to_chassis: Transform3D, near_course: bool) -> Vector2:
+	if near_course:
+		var world_pose := global_transform * Transform3D(pose, Vector3.ZERO)
+		return Vector2(
+			_course_clearance(_ground_support, world_pose),
+			_course_clearance(_bucket_support, world_pose * bucket_to_chassis) - BUCKET_CLEARANCE
+		)
+
+	var up := pose.transposed() * Vector3.UP
+	var floor_offset := global_position.y - ground_height
+	return Vector2(
+		_lowest_projection(_ground_support, up) + floor_offset,
+		up.dot(bucket_to_chassis.origin) + floor_offset - BUCKET_CLEARANCE
+			+ _lowest_projection(_bucket_support, bucket_to_chassis.basis.transposed() * up)
+	)
+
+
+func _course_clearance(points: PackedVector3Array, world_pose: Transform3D) -> float:
+	var lowest := INF
+	for point in points:
+		var world_point := world_pose * point
+		var surface := ground_height + parcours.height_above_ground(world_point)
+		lowest = minf(lowest, world_point.y - surface)
+	return lowest
 
 
 func _lowest_projection(points: PackedVector3Array, direction: Vector3) -> float:
