@@ -3,17 +3,19 @@ extends Node3D
 
 const BONDED_LAYER := 2
 const LOOSE_LAYER := 4
-const ARM_LAYER := 8
+const EXCAVATOR_LAYER := 8
 const COLUMNS := 12
 const COURSES := 20
 const BRICK_WIDTH := 0.25
 const COURSE_HEIGHT := 0.075
 const JOINT := 0.006
 const BRICK_DEPTH := 0.12
+const BOND_PRESS_SECONDS := 0.12
 const CLAY_COLORS := ["a75540", "9a4735", "b36047", "a24e3c", "a95139", "b56a50"]
 
 var _courses: Array[Array] = []
 var _material := PhysicsMaterial.new()
+var _bond_pressure: Dictionary[RigidBody3D, float] = {}
 
 
 func _ready() -> void:
@@ -57,6 +59,17 @@ func strike(brick: RigidBody3D, velocity: Vector3) -> void:
 	set_physics_process(true)
 
 
+func press(brick: RigidBody3D, velocity: Vector3, delta: float) -> bool:
+	if not brick.freeze:
+		return false
+	var pressure: float = _bond_pressure.get(brick, 0.0) + delta
+	if pressure >= BOND_PRESS_SECONDS:
+		strike(brick, velocity)
+		return false
+	_bond_pressure[brick] = pressure
+	return true
+
+
 func _physics_process(_delta: float) -> void:
 	# Work upwards so a collapse can continue through every unsupported course.
 	for row in range(1, COURSES):
@@ -82,7 +95,7 @@ func _add_brick(center: Vector3, mesh: BoxMesh, shape: BoxShape3D,
 	brick.mass = mesh.size.x * mesh.size.y * mesh.size.z * 1750.0
 	brick.physics_material_override = _material
 	brick.collision_layer = BONDED_LAYER
-	brick.collision_mask = 1 | BONDED_LAYER | LOOSE_LAYER | ARM_LAYER
+	brick.collision_mask = 1 | BONDED_LAYER | LOOSE_LAYER | EXCAVATOR_LAYER
 	brick.continuous_cd = true
 	if not Engine.is_editor_hint():
 		var collision := CollisionShape3D.new()
@@ -97,6 +110,7 @@ func _add_brick(center: Vector3, mesh: BoxMesh, shape: BoxShape3D,
 
 
 func _release(brick: RigidBody3D, velocity: Vector3) -> void:
+	_bond_pressure.erase(brick)
 	brick.collision_layer = LOOSE_LAYER
 	brick.freeze = false
 	brick.sleeping = false

@@ -31,7 +31,9 @@ Lower the blade with **F** until its edge is just above the ground, then hold **
 
 ### Demolishing the brick wall
 
-The wall to the right of the soil pile is 3 m wide, 1.5 m high and one brick thick. From the starting pose, hold **Shift + Q** for about a second to point the bucket at the wall. Hold **W + E** for just under a second to reach into the wall, then **A** to rake down through the bricks. Bricks above a gap fall when they lose their support.
+The wall to the right of the soil pile is 3 m wide, 1.5 m high and one brick thick. From the starting pose, hold **Shift + Q** for about a second to point the bucket at the wall. Hold **W + E** to reach into the wall, then **A** to rake through the bricks. The loaded arm joints slow while you press into bonded bricks and regain full speed as the bricks break away. Bricks above a gap fall when they lose their support.
+
+To lead with the blade, slew the cab aside with **Shift + E** for about two seconds. Turn the tracks toward the wall with **Shift + A** for about a second, then drive through with **Shift + W**. The blade, tracks, undercarriage, and cab all push bricks and can break the wall on impact.
 
 To pick up the debris, bring the open bucket down beside the loose bricks. Hold **S + D** to scoop, then **Q** to lift. Slew the cab with **Shift + Q** or **Shift + E** with the bucket curled to carry the load. Use **W + E** to tip the bricks out. Loose bricks come to rest and move again on contact with the boom, stick, or bucket. Restart the scene to rebuild the wall.
 

@@ -10,7 +10,7 @@ const BLADE_WIDTH := 1.59
 const BLADE_LIMITS := Vector2(-26.0, 9.0)
 const SoilPile := preload("res://soil_pile.gd")
 const BucketSoil := preload("res://excavator_bucket_soil.gd")
-const ArmBricks := preload("res://excavator_arm_bricks.gd")
+const BrickContact := preload("res://excavator_brick_contact.gd")
 const Parcours := preload("res://parcours.gd")
 const Tracks := preload("res://excavator_tracks.gd")
 const GroundContact := preload("res://excavator_contact.gd")
@@ -81,7 +81,7 @@ var _contact: GroundContact
 var _drive_velocity := 0.0
 var _turn_input := 0.0
 var _bucket_soil: BucketSoil
-var _arm_bricks: ArmBricks
+var _brick_contact: BrickContact
 
 
 class HoseBinding:
@@ -102,7 +102,7 @@ func _ready() -> void:
 		_contact = GroundContact.new(_hard_surface, _loose_depth)
 		var tools := _tool_contacts()
 		_solve_contact(1.0 / 60.0, global_transform, tools, tools)
-		_arm_bricks = ArmBricks.new(_boom, _stick, _bucket)
+		_brick_contact = BrickContact.new(_boom, _stick, _bucket, _blade, _undercarriage, _cab_mesh)
 		if soil_pile != null:
 			_bucket_soil = BucketSoil.new(_bucket, soil_pile)
 		set_physics_process(true)
@@ -229,6 +229,7 @@ func _physics_process(delta: float) -> void:
 		if _bucket_soil != null:
 			direction -= direction.max(Vector3.ZERO) * _bucket_soil.resistance
 	var next_angles := (_angles + direction * speed_degrees_per_second * delta).clamp(MIN_ANGLES, MAX_ANGLES)
+	next_angles = _angles + _brick_contact.limit_joint_travel(next_angles - _angles, delta)
 	var arm_moved := next_angles != _angles
 	if arm_moved and not _apply_pose(next_angles):
 		set_physics_process(false)
@@ -237,7 +238,7 @@ func _physics_process(delta: float) -> void:
 	if not is_zero_approx(blade_input):
 		_update_blade(_blade_angle + blade_input * blade_speed_degrees_per_second * delta)
 	_solve_contact(delta, previous, previous_tools, _tool_contacts())
-	_arm_bricks.step(delta)
+	_brick_contact.step(delta, arm_moved)
 	var movement := global_position - previous.origin
 	var forward := (previous.basis.z + global_basis.z).normalized()
 	var belt_distance := movement.dot(forward) / maxf(_contact.pose.basis.z.slide(Vector3.UP).length(), 0.75)
