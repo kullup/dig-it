@@ -1,8 +1,12 @@
 extends Node3D
 
-const MIN_ANGLES := Vector3(-32.0, -76.0, -125.0)
-const MAX_ANGLES := Vector3(1.5, 0.0, 0.0)
+const MIN_ANGLES := Vector3(-32.0, -84.0, -125.0)
+const MAX_ANGLES := Vector3(20.0, 0.0, 0.0)
 const BASE_PATH := ^"Model/Undercarriage/Base"
+const UNDERCARRIAGE_PATH := ^"Model/Undercarriage/UndercarriageMesh"
+const MAX_CHASSIS_TIP := deg_to_rad(18.0)
+const CONTACT_SOLVE_STEPS := 14
+const BUCKET_CLEARANCE := 0.0001
 
 @export var starting_angles_degrees := Vector3(-9.0, -34.0, -53.0)
 @export var speed_degrees_per_second := Vector3(26.0, 48.0, 64.0)
@@ -10,8 +14,11 @@ const BASE_PATH := ^"Model/Undercarriage/Base"
 @export var track_turn_speed_degrees := 55.0
 @export var cab_turn_speed_degrees := 50.0
 @export var drive_limit := 71.0
+@export var ground_height := 0.0
 
 @onready var upper_body: Node3D = get_node_or_null(BASE_PATH)
+@onready var _model: Node3D = $Model
+@onready var _tracks: Node3D = $Tracks
 
 var _boom: Node3D
 var _stick: Node3D
@@ -39,6 +46,11 @@ var _rocker_rest_heading: float
 var _link_length: float
 var _link_branch: float
 var _hose_bindings: Array[HoseBinding] = []
+var _model_rest: Transform3D
+var _bucket_mesh: MeshInstance3D
+var _bucket_support := PackedVector3Array()
+var _ground_support := PackedVector3Array()
+var _rest_ground_height: float
 
 
 class HoseBinding:
@@ -49,7 +61,8 @@ class HoseBinding:
 
 func _ready() -> void:
 	set_physics_process(false)
-	if not _resolve_rig() or not _configure_bucket_linkage() or not _bind_hoses():
+	if (not _resolve_rig() or not _configure_bucket_linkage() or not _bind_hoses()
+		or not _cache_ground_support()):
 		return
 
 	var initial_angles := starting_angles_degrees.clamp(MIN_ANGLES, MAX_ANGLES)
@@ -155,13 +168,18 @@ func _drive(delta: float) -> void:
 	var throttle := Input.get_axis(&"stick_tuck", &"stick_extend")
 	var steering := Input.get_axis(&"bucket_curl", &"boom_lower")
 	var slew := Input.get_axis(&"bucket_uncurl", &"boom_raise")
-	rotate_y(steering * deg_to_rad(track_turn_speed_degrees) * delta)
-	upper_body.rotate_y(slew * deg_to_rad(cab_turn_speed_degrees) * delta)
+	var previous := global_transform
+	var yaw := steering * deg_to_rad(track_turn_speed_degrees) * delta
+	rotate_y(yaw)
+	if not is_zero_approx(slew):
+		upper_body.rotate_y(slew * deg_to_rad(cab_turn_speed_degrees) * delta)
+		_solve_ground_contact()
 
 	# The excavator faces +Z. Constrain travel to the playable ground.
 	var next_position := position + basis.z * throttle * drive_speed * delta
 	position.x = clampf(next_position.x, -drive_limit, drive_limit)
 	position.z = clampf(next_position.z, -drive_limit, drive_limit)
+	_tracks.advance(previous, global_transform, yaw)
 
 
 func _apply_pose(angles: Vector3) -> bool:
@@ -176,7 +194,78 @@ func _apply_pose(angles: Vector3) -> bool:
 	_apply_bucket_linkage(rocker_angle)
 	_update_cylinders()
 	_update_hoses()
+	_solve_ground_contact()
 	return true
+
+
+func _cache_ground_support() -> bool:
+	var undercarriage := get_node_or_null(UNDERCARRIAGE_PATH) as MeshInstance3D
+	_bucket_mesh = _bucket.get_node_or_null(^"BucketMesh") as MeshInstance3D
+	if (undercarriage == null or undercarriage.mesh == null
+		or _bucket_mesh == null or _bucket_mesh.mesh == null):
+		push_error("Excavator ground contact requires the undercarriage and bucket meshes.")
+		return false
+
+	var chassis_hull := undercarriage.mesh.create_convex_shape(true)
+	var bucket_hull := _bucket_mesh.mesh.create_convex_shape(true)
+	if chassis_hull == null or bucket_hull == null:
+		push_error("Excavator could not build ground contact hulls.")
+		return false
+
+	_model_rest = _model.transform
+	var mesh_to_chassis := global_transform.affine_inverse() * undercarriage.global_transform
+	_ground_support = mesh_to_chassis * chassis_hull.points
+	_bucket_support = bucket_hull.points
+	_rest_ground_height = _lowest_projection(_ground_support, Vector3.UP)
+	_tracks.configure(undercarriage, ground_height)
+	return true
+
+
+func _solve_ground_contact() -> void:
+	# Work in the level chassis frame so the previous tick's lift cannot affect contact.
+	var bucket_to_chassis := (_model_rest * _model.global_transform.affine_inverse()
+		* _bucket_mesh.global_transform)
+	var level_bucket := _bucket_height(bucket_to_chassis, Vector3.UP)
+	var local_ground := to_local(Vector3(0.0, ground_height, 0.0)).y
+	if level_bucket >= _rest_ground_height:
+		_model.transform = _model_rest
+		_model.position.y += local_ground - _rest_ground_height
+		return
+
+	var reach := bucket_to_chassis.origin
+	reach.y = 0.0
+	reach = reach.normalized()
+
+	# Pitch away from the bucket until it and the far side of the chassis share a plane.
+	var low := 0.0
+	var high := MAX_CHASSIS_TIP
+	for step in CONTACT_SOLVE_STEPS:
+		var angle := (low + high) * 0.5
+		var up := Vector3.UP * cos(angle) + reach * sin(angle)
+		if _bucket_height(bucket_to_chassis, up) < _lowest_projection(_ground_support, up):
+			low = angle
+		else:
+			high = angle
+
+	var tip := Basis(reach.cross(Vector3.UP), high)
+	var up := tip.transposed() * Vector3.UP
+	# If the pitch limit is reached, the bucket takes the remaining vertical load.
+	var lowest := minf(_bucket_height(bucket_to_chassis, up), _lowest_projection(_ground_support, up))
+	_model.transform = Transform3D(tip, Vector3.UP * (local_ground - lowest)) * _model_rest
+
+
+func _bucket_height(bucket_to_chassis: Transform3D, up: Vector3) -> float:
+	var bucket_up := bucket_to_chassis.basis.transposed() * up
+	# Allow for the convex hull's floating-point error at the teeth.
+	return (up.dot(bucket_to_chassis.origin) + _lowest_projection(_bucket_support, bucket_up)
+		- BUCKET_CLEARANCE)
+
+
+func _lowest_projection(points: PackedVector3Array, direction: Vector3) -> float:
+	var lowest := INF
+	for point in points:
+		lowest = minf(lowest, direction.dot(point))
+	return lowest
 
 
 func _apply_joint_rotations(angles: Vector3, bucket_basis: Basis) -> void:

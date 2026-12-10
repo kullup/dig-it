@@ -1,9 +1,13 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/mini-excavator.glb" id="1_model"]
 [ext_resource type="Script" path="res://excavator.gd" id="2_controller"]
+[ext_resource type="Script" path="res://excavator_tracks.gd" id="3_tracks"]
 
 [node name="Excavator" type="Node3D"]
 script = ExtResource("2_controller")
 
 [node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Tracks" type="Node3D" parent="."]
+script = ExtResource("3_tracks")

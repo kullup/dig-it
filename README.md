@@ -12,20 +12,24 @@ Open `project.godot` in Godot 4 and press **F6** with `main.tscn` open, or **F5*
 | Right click | Recenter the active view |
 | Escape / left click | Release / recapture the mouse |
 
+The two belts circulate as you drive or turn, leaving dirt tread marks on the ground. The oldest marks are reused during long drives.
+
 | Joint | Negative rotation | Positive rotation | Godot travel from asset rest | Initial play angle |
 | --- | --- | --- | --- | --- |
-| Boom | Q raises | A lowers | −32° to +1.5° | −9° |
-| Stick | W extends | S tucks | −76° to 0° | −34° |
+| Boom | Q raises | A lowers | −32° to +20° | −9° |
+| Stick | W extends | S tucks | −84° to 0° | −34° |
 | Bucket | E uncurls | D curls | −125° to 0° | −53° |
 
 All three hinges rotate about local **+X**. The model uses meters and faces **−Y** in Blender and **+Z** in Godot. At the source pose it is approximately 1.69 m wide, 4.12 m long, and 2.12 m high. Each pivot's position is the center of the corresponding pin, measured from the mesh.
 
 | Pivot | Blender pin center (X, Y, Z) in meters | Blender rotation limits |
 | --- | --- | --- |
-| Boom | (−0.13419, −0.78567, 0.82373) | −32° to +1.5° |
-| Stick | (−0.13419, −2.79864, 1.83340) | −76° to 0° |
+| Boom | (−0.13419, −0.78567, 0.82373) | −32° to +20° |
+| Stick | (−0.13419, −2.79864, 1.83340) | −84° to 0° |
 | Bucket | (−0.13419, −2.00205, 0.98071) | −130° to −5° |
 
-The saved Blender pose is 0° at the boom and stick and −5° at the bucket. Godot treats that pose as 0° for each joint. The travel limits keep the bucket clear of the stick and constrain how close the arm can come to the ground. The boom, stick, and bucket cylinders pivot at their attachment pins. The bucket linkage uses fixed-length rocker and coupler links, and the hoses flex between their attachment frames.
+The saved Blender pose is 0° at the boom and stick and −5° at the bucket. Godot treats that pose as 0° for each joint. The boom, stick, and bucket cylinders pivot at their attachment pins. The bucket linkage uses fixed-length rocker and coupler links, and the hoses flex between their attachment frames.
+
+Lower the boom with **A** until the bucket touches the ground. Extend the stick with **W** or open the bucket with **E** to bring it down sooner. Once the bucket makes contact, further downward movement levers the chassis away from the bucket, lifting the near end of the tracks. Raise the boom with **Q** to settle the tracks back down. If you slew the cab before lowering the arm, the chassis tips away from the new contact direction.
 
 `excavator.tscn` wraps the imported model and owns the controller. Set the initial joint angles and movement speeds in the wrapper's Inspector. In the rigged Blender file, **Undercarriage** holds the tracks and blade, and **Base** pivots on the center of the slew ring. The cab, arm, and hoses follow **Base**. The Blender file keeps the source mesh and its materials in the hidden **Original Mesh** collection. The rig uses glTF-compatible versions of the procedural materials and retains the original logo.
