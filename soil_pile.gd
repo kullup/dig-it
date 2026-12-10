@@ -10,11 +10,13 @@ const NEIGHBORS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP,
 	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1)]
 const MAX_FALLING_CLUMPS := 96
 const CLUMPS_PER_CHUNK := 44
+const Parcours := preload("res://parcours.gd")
 
 @export var pile_radius := Vector2(1.42, 1.58)
 @export var pile_height := 0.83
+@export var parcours: Parcours
 
-# Cells store depth above the flat ground. Chunks only own the render mesh, so
+# Cells store the loose layer above the solid ground. Chunks only own the render mesh, so
 # one cut can cross a seam and a dump can make a new pile anywhere on the site.
 var _depths: Dictionary[Vector2i, float] = {}
 var _chunks: Dictionary[Vector2i, MeshInstance3D] = {}
@@ -64,7 +66,8 @@ func _process(_delta: float) -> void:
 	_rebuild_dirty_chunks()
 
 
-func cut_edge(previous: Transform3D, current: Transform3D, width: float, room: float) -> float:
+func cut_edge(previous: Transform3D, current: Transform3D, width: float, room: float,
+		plowing := false) -> float:
 	var edge := to_local(current.origin)
 	var old_edge := to_local(previous.origin)
 	var travel := edge.distance_to(old_edge)
@@ -93,7 +96,8 @@ func cut_edge(previous: Transform3D, current: Transform3D, width: float, room: f
 			if (offset - advance * t - across_xz * along_edge).length() > CELL_SIZE * 0.85:
 				continue
 			var cutting_height := lerpf(old_edge.y, edge.y, t) + across.y * along_edge
-			var bite := minf(depth - maxf(cutting_height, 0.0), travel * 1.25)
+			var base := _solid_height(Vector3(x * CELL_SIZE, 0.0, z * CELL_SIZE))
+			var bite := minf(depth - maxf(cutting_height - base, 0.0), travel * 1.25)
 			if bite <= 0.0:
 				continue
 			_set_depth(cell, depth - bite)
@@ -104,6 +108,16 @@ func cut_edge(previous: Transform3D, current: Transform3D, width: float, room: f
 				overflow.x += volume - captured
 			else:
 				overflow.y += volume - captured
+	if plowing:
+		# Roll the cut material into a low windrow ahead of the blade.
+		var forward := (global_basis.inverse() * current.basis.z).slide(Vector3.UP).normalized()
+		var ahead := edge + forward * 0.27
+		for sample in 3:
+			var offset := across * half_width * (0.25 + 0.27 * sample)
+			_deposit(ahead - offset, overflow.x / 3.0)
+			_deposit(ahead + offset, overflow.y / 3.0)
+		return overflow.x + overflow.y
+
 	# A full bucket pushes the excess out along the sides of the cut.
 	var side := across * (half_width + CELL_SIZE * 2.4)
 	if overflow.x > 0.0:
@@ -111,6 +125,46 @@ func cut_edge(previous: Transform3D, current: Transform3D, width: float, room: f
 	if overflow.y > 0.0:
 		_deposit(edge + side, overflow.y)
 	return removed
+
+
+func press_patch(frame: Transform3D, size: Vector2, stroke: float) -> void:
+	if stroke < 0.001:
+		return
+	var center := to_local(frame.origin)
+	var half_size := size * 0.5
+	var reach := half_size.length() + CELL_SIZE
+	var center_xz := Vector2(center.x, center.z)
+	var first := Vector2i(((center_xz - Vector2.ONE * reach) / CELL_SIZE).floor())
+	var last := Vector2i(((center_xz + Vector2.ONE * reach) / CELL_SIZE).ceil())
+	var to_patch := frame.affine_inverse() * global_transform
+	var displaced := Vector2.ZERO
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var cell := Vector2i(x, z)
+			var depth := _depth(cell)
+			if depth <= 0.002:
+				continue
+			var point := Vector3(x * CELL_SIZE, 0.0, z * CELL_SIZE)
+			point.y = _solid_height(point) + depth
+			var contact := to_patch * point
+			if absf(contact.x) > half_size.x or absf(contact.z) > half_size.y:
+				continue
+			var pressed := minf(minf(contact.y - 0.008, depth), stroke * 0.11)
+			if pressed <= 0.0:
+				continue
+			_set_depth(cell, depth - pressed)
+			if contact.x < 0.0:
+				displaced.x += pressed * CELL_AREA
+			else:
+				displaced.y += pressed * CELL_AREA
+	# The loose material under a loaded belt moves toward the edges of the rut.
+	var across := (global_basis.inverse() * frame.basis.x).slide(Vector3.UP).normalized()
+	var forward := (global_basis.inverse() * frame.basis.z).slide(Vector3.UP).normalized()
+	var shoulder := across * (half_size.x + CELL_SIZE * 0.8)
+	for station: float in [-0.62, 0.0, 0.62]:
+		var row := center + forward * half_size.y * station
+		_deposit(row - shoulder, displaced.x / 3.0)
+		_deposit(row + shoulder, displaced.y / 3.0)
 
 
 func release_clump(world_position: Vector3, world_velocity: Vector3, volume: float) -> void:
@@ -127,7 +181,12 @@ func release_clump(world_position: Vector3, world_velocity: Vector3, volume: flo
 
 func depth_at(world_point: Vector3) -> float:
 	var point := to_local(world_point)
-	return maxf(_surface_height(point) - point.y, 0.0)
+	var depth := _loose_depth(point)
+	return clampf(_solid_height(point) + depth - point.y, 0.0, depth)
+
+
+func loose_depth_at(world_point: Vector3) -> float:
+	return _loose_depth(to_local(world_point))
 
 
 func _prepare_falling_mesh() -> void:
@@ -150,6 +209,8 @@ func _prepare_falling_mesh() -> void:
 	_falling_mesh.instance_count = MAX_FALLING_CLUMPS
 	_falling_mesh.visible_instance_count = 0
 	var view := MultiMeshInstance3D.new()
+	# Clump slots are reassigned when a clump lands.
+	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	view.multimesh = _falling_mesh
 	add_child(view)
 
@@ -175,6 +236,8 @@ func _advance_clumps(delta: float) -> void:
 
 
 func _deposit(point: Vector3, volume: float) -> void:
+	if volume <= 0.0:
+		return
 	# Bilinear deposition spreads a clump without snapping it to cell centers.
 	var p := Vector2(point.x, point.z) / CELL_SIZE
 	var cell := Vector2i(p.floor())
@@ -191,21 +254,40 @@ func _settle(delta: float) -> void:
 	_unstable = {}
 	for cell in active:
 		var depth := _depth(cell)
+		if depth <= 0.0:
+			continue
 		var downhill := cell
 		var overflow := 0.001
+		var height := depth + _cell_base(cell)
 		for offset: Vector2i in NEIGHBORS:
 			var neighbor := cell + offset
-			var excess := depth - _depth(neighbor) - REPOSE_SLOPE * CELL_SIZE * offset.length()
+			var excess := height - _depth(neighbor) - _cell_base(neighbor) - REPOSE_SLOPE * CELL_SIZE * offset.length()
 			if excess > overflow:
 				overflow = excess
 				downhill = neighbor
 		if downhill != cell:
-			var moved := overflow * minf(delta * 16.0, 0.5)
+			var moved := minf(depth, overflow * minf(delta * 16.0, 0.5))
 			_set_depth(cell, depth - moved)
 			_add_depth(downhill, moved)
 
 
 func _surface_height(point: Vector3) -> float:
+	return _solid_height(point) + _loose_depth(point)
+
+
+func _solid_height(point: Vector3) -> float:
+	return parcours.height_above_ground(to_global(point)) if parcours != null else 0.0
+
+
+func _cell_base(cell: Vector2i) -> float:
+	return _solid_height(Vector3(cell.x * CELL_SIZE, 0.0, cell.y * CELL_SIZE))
+
+
+func _cell_height(cell: Vector2i) -> float:
+	return _cell_base(cell) + _depth(cell)
+
+
+func _loose_depth(point: Vector3) -> float:
 	var p := Vector2(point.x, point.z) / CELL_SIZE
 	var cell := Vector2i(p.floor())
 	var f := p - Vector2(cell)
@@ -251,15 +333,17 @@ func _rebuild_chunk(key: Vector2i) -> void:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
+	var depths := PackedFloat32Array()
 	var first := key * CHUNK_SIZE
 	var stride := CHUNK_SIZE + 1
 	for z in stride:
 		for x in stride:
 			var cell := first + Vector2i(x, z)
 			var depth := _depth(cell)
-			vertices.append(Vector3(cell.x * CELL_SIZE, depth - SURFACE_OFFSET, cell.y * CELL_SIZE))
-			var dx := _depth(cell + Vector2i.RIGHT) - _depth(cell + Vector2i.LEFT)
-			var dz := _depth(cell + Vector2i.DOWN) - _depth(cell + Vector2i.UP)
+			depths.append(depth)
+			vertices.append(Vector3(cell.x * CELL_SIZE, _cell_base(cell) + depth - SURFACE_OFFSET, cell.y * CELL_SIZE))
+			var dx := _cell_height(cell + Vector2i.RIGHT) - _cell_height(cell + Vector2i.LEFT)
+			var dz := _cell_height(cell + Vector2i.DOWN) - _cell_height(cell + Vector2i.UP)
 			normals.append(Vector3(-dx, 2.0 * CELL_SIZE, -dz).normalized())
 	for z in CHUNK_SIZE:
 		for x in CHUNK_SIZE:
@@ -267,9 +351,9 @@ func _rebuild_chunk(key: Vector2i) -> void:
 			var b := a + 1
 			var c := a + stride
 			var d := c + 1
-			if maxf(vertices[a].y, maxf(vertices[b].y, vertices[c].y)) > 0.0:
+			if maxf(depths[a], maxf(depths[b], depths[c])) > SURFACE_OFFSET:
 				indices.append_array(PackedInt32Array([a, b, c]))
-			if maxf(vertices[b].y, maxf(vertices[d].y, vertices[c].y)) > 0.0:
+			if maxf(depths[b], maxf(depths[d], depths[c])) > SURFACE_OFFSET:
 				indices.append_array(PackedInt32Array([b, d, c]))
 	var chunk: MeshInstance3D = _chunks.get(key)
 	if indices.is_empty():
@@ -283,6 +367,7 @@ func _rebuild_chunk(key: Vector2i) -> void:
 		add_child(chunk)
 		_chunks[key] = chunk
 		var clods := MultiMeshInstance3D.new()
+		clods.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		clods.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		clods.multimesh = MultiMesh.new()
 		clods.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -311,12 +396,12 @@ func _update_surface_clods(key: Vector2i, clods: MultiMesh) -> void:
 		var diameter := lerpf(0.022, 0.116, pow(_surface_rng.randf(), 2.8))
 		var yaw := _surface_rng.randf() * TAU
 		var center := Vector3(p.x, 0.0, p.y)
-		var depth := _surface_height(center)
+		var depth := _loose_depth(center)
 		if depth < 0.011:
 			continue
 		# Keep the clod partially embedded and shrink it with the shallow toe of the pile.
 		diameter = minf(diameter, depth * 2.0)
-		center.y = depth - SURFACE_OFFSET - diameter * 0.06
+		center.y = _solid_height(center) + depth - SURFACE_OFFSET - diameter * 0.06
 		var shape := Basis(Vector3.UP, yaw).scaled(Vector3(1.0, 0.62, 1.14) * diameter)
 		clods.set_instance_transform(count, Transform3D(shape, center))
 		count += 1

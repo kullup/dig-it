@@ -54,6 +54,8 @@ func configure(undercarriage: MeshInstance3D, surface_height: Callable) -> void:
 
 	var trail := MultiMeshInstance3D.new()
 	trail.name = "DirtTrail"
+	# A reused slot is a fresh imprint, so its old location must never blend into it.
+	trail.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	trail.multimesh = _prints
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	trail.top_level = true

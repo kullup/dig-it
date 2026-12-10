@@ -49,15 +49,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _update_view() -> void:
 	if _first_person:
-		var cab_transform := upper_body.global_transform
+		var cab_transform := upper_body.get_global_transform_interpolated()
 		var look_basis := Basis.from_euler(Vector3(_look.y, _look.x, 0.0))
 		global_transform = Transform3D(cab_transform.basis * look_basis, cab_transform * cab_eye)
 		fov = 70.0
 	else:
-		var target := chassis.to_global(Vector3(0.0, 1.0, 1.25))
+		var chassis_transform := chassis.get_global_transform_interpolated()
+		var target := chassis_transform * Vector3(0.0, 1.0, 1.25)
 		if chassis_model != null:
-			target.y += chassis_model.global_position.y - chassis.global_position.y
+			var model_transform := chassis_model.get_global_transform_interpolated()
+			target.y += model_transform.origin.y - chassis_transform.origin.y
 		var offset := Basis.from_euler(Vector3(-_orbit.y, _orbit.x, 0.0)).z * orbit_distance
-		global_position = target + chassis.global_basis * offset
+		global_position = target + chassis_transform.basis * offset
 		look_at(target)
 		fov = 48.0

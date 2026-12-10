@@ -44,9 +44,10 @@ environment = SubResource("Environment_site")
 cast_shadow = 0
 mesh = SubResource("Plane_ground")
 
-[node name="SoilPile" type="Node3D" parent="."]
+[node name="SoilPile" type="Node3D" parent="." node_paths=PackedStringArray("parcours")]
 position = Vector3(-0.13, 0, 3.43)
 script = ExtResource("4_soil")
+parcours = NodePath("../Parcours")
 
 [node name="Parcours" type="Node3D" parent="."]
 position = Vector3(-4.85, 0, -2.6)
@@ -86,6 +87,7 @@ directional_shadow_max_distance = 15.0
 directional_shadow_mode = 1
 
 [node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("chassis", "chassis_model", "upper_body")]
+physics_interpolation_mode = 2
 current = true
 near = 0.03
 far = 160.0

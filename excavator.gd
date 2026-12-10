@@ -4,20 +4,20 @@ const MIN_ANGLES := Vector3(-32.0, -84.0, -125.0)
 const MAX_ANGLES := Vector3(20.0, 0.0, 0.0)
 const BASE_PATH := ^"Model/Undercarriage/Base"
 const UNDERCARRIAGE_PATH := ^"Model/Undercarriage/UndercarriageMesh"
-const MAX_CHASSIS_TIP := deg_to_rad(18.0)
-const CONTACT_SOLVE_STEPS := 14
-const BUCKET_CLEARANCE := 0.0001
-const TERRAIN_REACH := 5.0
-const GRAVITY := 9.81
-const TERRAIN_RESPONSE := 8.5
-const TRACK_SAMPLES := 9
+const BLADE_PATH := ^"Model/Undercarriage/Blade"
+const BLADE_EDGE := Vector3(0.0, -0.2538, 1.1153)
+const BLADE_WIDTH := 1.59
+const BLADE_LIMITS := Vector2(-26.0, 9.0)
 const SoilPile := preload("res://soil_pile.gd")
 const BucketSoil := preload("res://excavator_bucket_soil.gd")
 const Parcours := preload("res://parcours.gd")
 const Tracks := preload("res://excavator_tracks.gd")
+const GroundContact := preload("res://excavator_contact.gd")
 
 @export var starting_angles_degrees := Vector3(-9.0, -34.0, -53.0)
 @export var speed_degrees_per_second := Vector3(26.0, 48.0, 64.0)
+@export var starting_blade_degrees := -7.0
+@export var blade_speed_degrees_per_second := 28.0
 @export var drive_speed := 2.0
 @export var drive_acceleration := 3.2
 @export var drive_braking := 6.5
@@ -60,16 +60,25 @@ var _link_branch: float
 var _hose_bindings: Array[HoseBinding] = []
 var _model_rest: Transform3D
 var _undercarriage: MeshInstance3D
+var _cab_mesh: MeshInstance3D
 var _bucket_mesh: MeshInstance3D
+var _blade: Node3D
+var _blade_barrel: Node3D
+var _blade_rod: Node3D
+var _blade_rest: Basis
+var _blade_barrel_rest: Basis
+var _blade_rod_rest: Basis
+var _blade_cylinder_heading: float
+var _blade_angle := 0.0
+var _plow_resistance := 0.0
+var _blade_support := PackedVector3Array()
+var _cab_support := PackedVector3Array()
 var _bucket_support := PackedVector3Array()
 var _ground_support := PackedVector3Array()
 var _track_contacts := PackedVector3Array()
-var _terrain_basis := Basis.IDENTITY
+var _contact: GroundContact
 var _drive_velocity := 0.0
 var _turn_input := 0.0
-var _lift := 0.0
-var _fall_speed := 0.0
-var _settling := false
 var _bucket_soil: BucketSoil
 
 
@@ -82,12 +91,15 @@ class HoseBinding:
 func _ready() -> void:
 	set_physics_process(false)
 	if (not _resolve_rig() or not _configure_bucket_linkage() or not _bind_hoses()
-		or not _cache_ground_support()):
+		or not _configure_blade() or not _cache_ground_support()):
 		return
 
 	var initial_angles := starting_angles_degrees.clamp(MIN_ANGLES, MAX_ANGLES)
 	if _apply_pose(initial_angles):
-		_solve_ground_contact(0.0)
+		_update_blade(starting_blade_degrees)
+		_contact = GroundContact.new(_hard_surface, _loose_depth)
+		var tools := _tool_contacts()
+		_solve_contact(1.0 / 60.0, global_transform, tools, tools)
 		if soil_pile != null:
 			_bucket_soil = BucketSoil.new(_bucket, soil_pile)
 		set_physics_process(true)
@@ -169,12 +181,40 @@ func _bind_hoses() -> bool:
 	return true
 
 
+func _configure_blade() -> bool:
+	_blade = get_node_or_null(BLADE_PATH) as Node3D
+	_blade_barrel = get_node_or_null(^"Model/Undercarriage/BladeBarrel") as Node3D
+	_blade_rod = get_node_or_null(^"Model/Undercarriage/Blade/BladeRod") as Node3D
+	if _blade == null or _blade_barrel == null or _blade_rod == null:
+		push_error("Excavator rig requires the blade pivot and both cylinder ends.")
+		return false
+	_blade_rest = _blade.basis
+	_blade_barrel_rest = _blade_barrel.basis
+	_blade_rod_rest = _blade_rod.basis
+	_blade_cylinder_heading = _blade_cylinder_angle()
+	return true
+
+
+func _blade_cylinder_angle() -> float:
+	return _in_hinge_plane(_blade.transform * _blade_rod.position - _blade_barrel.position).angle()
+
+
+func _update_blade(angle: float) -> void:
+	_blade_angle = clampf(angle, BLADE_LIMITS.x, BLADE_LIMITS.y)
+	var pitch := deg_to_rad(_blade_angle)
+	_blade.basis = _blade_rest * Basis(Vector3.RIGHT, pitch)
+	var offset := _blade_cylinder_angle() - _blade_cylinder_heading
+	_blade_barrel.basis = Basis(Vector3.RIGHT, offset) * _blade_barrel_rest
+	_blade_rod.basis = Basis(Vector3.RIGHT, offset - pitch) * _blade_rod_rest
+
+
 func _physics_process(delta: float) -> void:
 	# Check the modifier independently so Shift can switch an already-held key.
 	var driving := Input.is_key_pressed(KEY_SHIFT)
 	var previous := global_transform
 	var previous_tracks := _undercarriage.global_transform
-	var previous_cab := upper_body.basis
+	var previous_tools := _tool_contacts()
+	var previous_blade := _blade.global_transform
 	var yaw := _drive(delta, driving)
 	var direction := Vector3.ZERO
 	if not driving:
@@ -190,15 +230,18 @@ func _physics_process(delta: float) -> void:
 	if arm_moved and not _apply_pose(next_angles):
 		set_physics_process(false)
 		return
-	if global_transform != previous or upper_body.basis != previous_cab or arm_moved or _settling:
-		_solve_ground_contact(delta)
+	var blade_input := Input.get_axis(&"blade_raise", &"blade_lower")
+	if not is_zero_approx(blade_input):
+		_update_blade(_blade_angle + blade_input * blade_speed_degrees_per_second * delta)
+	_solve_contact(delta, previous, previous_tools, _tool_contacts())
 	var movement := global_position - previous.origin
 	var forward := (previous.basis.z + global_basis.z).normalized()
-	var belt_distance := movement.dot(forward) / maxf(_terrain_basis.z.slide(Vector3.UP).length(), 0.75)
-	_tracks.advance(previous_tracks, belt_distance, yaw)
+	var belt_distance := movement.dot(forward) / maxf(_contact.pose.basis.z.slide(Vector3.UP).length(), 0.75)
 	if _bucket_soil != null:
 		var cutting := direction.x > 0.0 or direction.y > 0.0 or direction.z > 0.0
-		_bucket_soil.step(cutting, delta)
+		_bucket_soil.step(cutting or absf(belt_distance) > 0.001, delta)
+		_work_soil(previous_blade, blade_input, belt_distance, yaw, delta)
+	_tracks.advance(previous_tracks, belt_distance, yaw)
 
 
 func _drive(delta: float, driving: bool) -> float:
@@ -211,16 +254,19 @@ func _drive(delta: float, driving: bool) -> float:
 		if not is_zero_approx(slew):
 			upper_body.rotate_y(slew * deg_to_rad(cab_turn_speed_degrees) * delta)
 
-	var grade := _terrain_basis.z.y * throttle
-	var slope_factor := clampf(1.0 - 1.15 * maxf(grade, 0.0) - 0.35 * absf(_terrain_basis.x.y), 0.35, 1.0)
-	var target_speed := throttle * drive_speed * slope_factor
+	var ground_basis := _contact.pose.basis
+	var grade := ground_basis.z.y * throttle
+	var slope_factor := clampf(1.0 - 1.15 * maxf(grade, 0.0) - 0.35 * absf(ground_basis.x.y), 0.35, 1.0)
+	var grip := lerpf(0.38, 1.0, sqrt(_contact.track_load))
+	var resistance := maxf(_plow_resistance, _contact.hull_load * 0.64)
+	var target_speed := throttle * drive_speed * slope_factor * grip * (1.0 - resistance)
 	var braking := is_zero_approx(throttle) or throttle * _drive_velocity < 0.0
 	var acceleration := drive_braking if braking else drive_acceleration
 	_drive_velocity = move_toward(_drive_velocity, target_speed, acceleration * delta)
 	_turn_input = move_toward(_turn_input, steering, 7.0 * delta)
 	var speed_ratio := absf(_drive_velocity) / maxf(drive_speed, 0.01)
 	var steering_factor := lerpf(1.0, 0.62, clampf(speed_ratio, 0.0, 1.0))
-	var yaw := _turn_input * steering_factor * deg_to_rad(track_turn_speed_degrees) * delta
+	var yaw := _turn_input * steering_factor * grip * deg_to_rad(track_turn_speed_degrees) * delta
 	rotate_y(yaw)
 
 	# The excavator faces +Z. Constrain travel to the playable ground.
@@ -247,122 +293,110 @@ func _apply_pose(angles: Vector3) -> bool:
 
 func _cache_ground_support() -> bool:
 	_undercarriage = get_node_or_null(UNDERCARRIAGE_PATH) as MeshInstance3D
+	_cab_mesh = upper_body.get_node_or_null(^"BaseMesh") as MeshInstance3D
 	_bucket_mesh = _bucket.get_node_or_null(^"BucketMesh") as MeshInstance3D
-	if (_undercarriage == null or _undercarriage.mesh == null
-		or _bucket_mesh == null or _bucket_mesh.mesh == null):
-		push_error("Excavator ground contact requires the undercarriage and bucket meshes.")
-		return false
-
-	var chassis_hull := _undercarriage.mesh.create_convex_shape(true)
-	var bucket_hull := _bucket_mesh.mesh.create_convex_shape(true)
-	if chassis_hull == null or bucket_hull == null:
-		push_error("Excavator could not build ground contact hulls.")
+	if _undercarriage == null or _cab_mesh == null or _bucket_mesh == null:
+		push_error("Excavator ground contact requires the undercarriage, cab and bucket meshes.")
 		return false
 
 	_model_rest = _model.transform
-	var mesh_to_chassis := global_transform.affine_inverse() * _undercarriage.global_transform
-	_ground_support = mesh_to_chassis * chassis_hull.points
-	_bucket_support = bucket_hull.points
-	for x in [Tracks.TRACK_CENTERS.x, Tracks.TRACK_CENTERS.y]:
-		for sample in TRACK_SAMPLES:
-			var fraction := float(sample) / (TRACK_SAMPLES - 1)
-			var z := lerpf(Tracks.CONTACT_ENDS.x, Tracks.CONTACT_ENDS.y, fraction)
-			_track_contacts.append(mesh_to_chassis * Vector3(x, 0.0, z))
-			_ground_support.append(_track_contacts[-1])
-			_ground_support.append(mesh_to_chassis * Vector3(x - 0.16, 0.0, z))
-			_ground_support.append(mesh_to_chassis * Vector3(x + 0.16, 0.0, z))
+	var undercarriage_frame := _chassis_frame(_undercarriage)
+	var lower_hull := _hull_samples(_undercarriage, 0.13, 0.30)
+	_bucket_support = _hull_samples(_bucket_mesh, 0.11, INF)
+	_cab_support = _hull_samples(_cab_mesh, 0.23, 0.88)
+	if lower_hull.is_empty() or _bucket_support.is_empty() or _cab_support.is_empty():
+		push_error("Excavator could not build the ground contact hulls.")
+		return false
+	for point in lower_hull:
+		var offset := Vector2(point.x, point.x) - Tracks.TRACK_CENTERS
+		if minf(absf(offset.x), absf(offset.y)) < 0.172:
+			_track_contacts.append(undercarriage_frame * point)
+		else:
+			_ground_support.append(undercarriage_frame * point)
+
+	# The rolling ends sit above the flat belt so they meet a ramp before its toe
+	# reaches the main contact patch.
+	for center in [Tracks.TRACK_CENTERS.x, Tracks.TRACK_CENTERS.y]:
+		for x in [center - 0.13, center + 0.13]:
+			for z in [-0.75, -0.51, -0.27, -0.04, 0.20, 0.44, 0.67]:
+				_track_contacts.append(undercarriage_frame * Vector3(x, 0.0, z))
+			_track_contacts.append(undercarriage_frame * Vector3(x, 0.035, -0.91))
+			_track_contacts.append(undercarriage_frame * Vector3(x, 0.035, 0.83))
+	# Keep underside contact distributed over the belly, including its center.
+	for x in [-0.43, 0.0, 0.43]:
+		for z in [-0.72, -0.36, 0.0, 0.36, 0.72]:
+			_ground_support.append(undercarriage_frame * Vector3(x, 0.128, z))
+	for index in 11:
+		_blade_support.append(BLADE_EDGE + Vector3.RIGHT * lerpf(-0.805, 0.805, index / 10.0))
 	_tracks.configure(_undercarriage, _surface_height)
 	return true
 
 
-func _solve_ground_contact(delta: float) -> void:
-	# Work in the level chassis frame so the previous tick's lift cannot affect contact.
-	var bucket_to_chassis := (_model_rest * _model.global_transform.affine_inverse()
-		* _bucket_mesh.global_transform)
-	var near_course := parcours != null and parcours.is_near(global_position, TERRAIN_REACH)
-	var terrain_target := _track_ground_basis() if near_course else Basis.IDENTITY
-	var weight := 1.0 - exp(-TERRAIN_RESPONSE * delta) if delta > 0.0 else 1.0
-	_terrain_basis = _terrain_basis.slerp(terrain_target, weight).orthonormalized()
-	var turning_to_slope := not _terrain_basis.is_equal_approx(terrain_target)
-	if not turning_to_slope:
-		_terrain_basis = terrain_target
-
-	var pose := _terrain_basis
-	var support := _support_lifts(pose, bucket_to_chassis, near_course)
-	var reach := bucket_to_chassis.origin.slide(Vector3.UP)
-	if support.y > support.x and not reach.is_zero_approx():
-		# The cutting edge can lever the chassis until the bucket and tracks share the load.
-		var axis := reach.normalized().cross(Vector3.UP)
-		var low := 0.0
-		var high := MAX_CHASSIS_TIP
-		for step in CONTACT_SOLVE_STEPS:
-			var angle := (low + high) * 0.5
-			var candidate := _terrain_basis * Basis(axis, angle)
-			var lift := _support_lifts(candidate, bucket_to_chassis, near_course)
-			if lift.y > lift.x:
-				low = angle
-			else:
-				high = angle
-		pose = _terrain_basis * Basis(axis, high)
-		support = _support_lifts(pose, bucket_to_chassis, near_course)
-
-	var floor_lift := maxf(support.x, support.y)
-	if delta > 0.0 and (near_course or _fall_speed > 0.0) and _lift > floor_lift:
-		_fall_speed += GRAVITY * delta
-		_lift = move_toward(_lift, floor_lift, _fall_speed * delta)
-	else:
-		_lift = floor_lift
-	if is_equal_approx(_lift, floor_lift):
-		_fall_speed = 0.0
-	_settling = turning_to_slope or _fall_speed > 0.0
-	_model.transform = Transform3D(pose, Vector3.UP * _lift) * _model_rest
+func _hull_samples(mesh: MeshInstance3D, spacing: float, ceiling: float) -> PackedVector3Array:
+	if mesh.mesh == null:
+		return PackedVector3Array()
+	var shape := mesh.mesh.create_convex_shape(true)
+	if shape == null:
+		return PackedVector3Array()
+	var mesh_to_chassis := _chassis_frame(mesh)
+	var cells := {}
+	for point in shape.points:
+		var elevation := (mesh_to_chassis * point).y
+		if elevation > ceiling:
+			continue
+		var cell := Vector3i((point / spacing).floor())
+		if not cells.has(cell) or elevation < (mesh_to_chassis * cells[cell]).y:
+			cells[cell] = point
+	return PackedVector3Array(cells.values())
 
 
-func _track_ground_basis() -> Basis:
-	# Fit pitch and roll over both contact patches. The middle samples keep each
-	# rigid belt supported when it bridges a dip or balances across a crest.
-	var across := 0.0
-	var along := 0.0
-	var z_variance := 0.0
-	var center_z := (_track_contacts[0].z + _track_contacts[TRACK_SAMPLES - 1].z) * 0.5
-	for index in _track_contacts.size():
-		var contact := _track_contacts[index]
-		var elevation := parcours.height_above_ground(to_global(contact))
-		across += -elevation if index < TRACK_SAMPLES else elevation
-		var offset := contact.z - center_z
-		along += elevation * offset
-		z_variance += offset * offset
-	var width := _track_contacts[TRACK_SAMPLES].x - _track_contacts[0].x
-	var up := Vector3(-across / (TRACK_SAMPLES * width), 1.0, -along / z_variance).normalized()
-	var forward := Vector3.RIGHT.cross(up).normalized()
-	return Basis(up.cross(forward), up, forward)
+func _chassis_frame(part: Node3D) -> Transform3D:
+	return _model_rest * _model.global_transform.affine_inverse() * part.global_transform
 
 
-func _support_lifts(pose: Basis, bucket_to_chassis: Transform3D, near_course: bool) -> Vector2:
-	var chassis := global_transform * Transform3D(pose, Vector3.ZERO)
-	return Vector2(
-		_required_lift(_ground_support, chassis, near_course),
-		_required_lift(_bucket_support, chassis * bucket_to_chassis, near_course) + BUCKET_CLEARANCE
-	)
+func _tool_contacts() -> PackedVector3Array:
+	var tools := _chassis_frame(_blade) * _blade_support
+	tools.append_array(_chassis_frame(_bucket_mesh) * _bucket_support)
+	return tools
 
 
-func _required_lift(points: PackedVector3Array, world_pose: Transform3D, near_course: bool) -> float:
-	var lift := -INF
-	var up := world_pose.basis.transposed() * Vector3.UP
-	if not near_course:
-		for point in points:
-			lift = maxf(lift, -up.dot(point))
-		return lift + ground_height - world_pose.origin.y
-	for point in points:
-		var world_point := world_pose * point
-		lift = maxf(lift, _surface_height(world_point) - world_point.y)
-	return lift
+func _solve_contact(delta: float, previous: Transform3D, previous_tools: PackedVector3Array,
+		tools: PackedVector3Array) -> void:
+	var hull := _ground_support.duplicate()
+	hull.append_array(_chassis_frame(_cab_mesh) * _cab_support)
+	_contact.step(delta, previous, global_transform, _track_contacts, hull, previous_tools, tools)
+	_model.transform = _contact.pose * _model_rest
+
+
+func _work_soil(previous_blade: Transform3D, blade_input: float, travel: float, yaw: float,
+		delta: float) -> void:
+	var moved_soil := 0.0
+	if travel > 0.0005 or blade_input > 0.0:
+		var before := Transform3D(previous_blade.basis, previous_blade * BLADE_EDGE)
+		var now := Transform3D(_blade.global_basis, _blade.to_global(BLADE_EDGE))
+		moved_soil = soil_pile.cut_edge(before, now, BLADE_WIDTH, 0.0, true)
+	var load := clampf(moved_soil / (delta * 0.13), 0.0, 0.75)
+	_plow_resistance = lerpf(_plow_resistance, load, 1.0 - exp(-10.0 * delta))
+	var frame := _undercarriage.global_transform
+	for x in [Tracks.TRACK_CENTERS.x, Tracks.TRACK_CENTERS.y]:
+		var track_travel := absf(travel - yaw * x)
+		var patch := Transform3D(frame.basis, frame * Vector3(x, 0.0, -0.04))
+		soil_pile.press_patch(patch, Vector2(0.31, 1.42), track_travel)
+	if _contact.hull_load > 0.05:
+		var belly := Transform3D(frame.basis, frame * Vector3(0.0, 0.128, 0.0))
+		soil_pile.press_patch(belly, Vector2(0.89, 1.49), absf(travel) + absf(yaw) * 0.5)
+
+
+func _hard_surface(point: Vector3) -> float:
+	return ground_height + (parcours.height_above_ground(point) if parcours != null else 0.0)
+
+
+func _loose_depth(point: Vector3) -> float:
+	return soil_pile.loose_depth_at(point) if soil_pile != null else 0.0
 
 
 func _surface_height(point: Vector3) -> float:
-	if parcours != null:
-		return ground_height + parcours.height_above_ground(point)
-	return ground_height
+	return _hard_surface(point) + _loose_depth(point)
 
 
 func _apply_joint_rotations(angles: Vector3, bucket_basis: Basis) -> void:

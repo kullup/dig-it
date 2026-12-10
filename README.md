@@ -7,6 +7,7 @@ Open `project.godot` in Godot 4 and press **F6** with `main.tscn` open, or **F5*
 | Shift + W / S | Drive forward / backward |
 | Shift + A / D | Turn the tracks and chassis left / right |
 | Shift + Q / E | Rotate the cab and arm left / right on the slew ring |
+| R / F | Raise / lower the front dozer blade, including while driving |
 | Tab | Switch between third person and the operator's seat |
 | Mouse | Orbit in third person or look around in first person |
 | Right click | Recenter the active view |
@@ -16,7 +17,7 @@ The two belts circulate as you drive or turn, leaving dirt tread marks on the gr
 
 ### Driving the obstacle course
 
-Start at the near end of the yellow-edged lane beside the pile. Use **Shift + S** to back up a few meters, **Shift + D** to turn toward the lane, and **Shift + W** to drive across. Turn back with **Shift + A** to line up with the course. Raise the boom with **Q** and curl the bucket with **D** before climbing.
+Start at the near end of the yellow-edged lane beside the pile. Use **Shift + S** to back up a few meters, **Shift + D** to turn toward the lane, and **Shift + W** to drive across. Turn back with **Shift + A** to line up with the course. Raise the blade with **R**, raise the boom with **Q**, and curl the bucket with **D** for clearance.
 
 Cross the twin rollers, climb the tabletop, then steer through the alternating banks. Climbing slows the tracks, the chassis rocks when one track climbs higher than the other, and releasing the throttle brings the machine to a stop on the slope. You can run the course in either direction.
 
@@ -26,19 +27,23 @@ From the starting position, hold **W + E** for about three quarters of a second 
 
 The teeth cut a groove across their width and slow down under load. Loose soil slumps into steep cuts. The bucket has a finite capacity and spills as it tips. Fallen clumps accumulate wherever they land, so you can dig into the deposited soil again.
 
+Lower the blade with **F** until its edge is just above the ground, then hold **Shift + W** to push a ridge of soil ahead of it. Lowering it farther against the ground can lift the front of the tracks. With the blade raised, the machine can climb onto the pile. Its weight bears on the tracks and the underside of the chassis, and the tracks leave shallow ruts in the loose soil.
+
 | Joint | Negative rotation | Positive rotation | Godot travel from asset rest | Initial play angle |
 | --- | --- | --- | --- | --- |
 | Boom | Q raises | A lowers | −32° to +20° | −9° |
 | Stick | W extends | S tucks | −84° to 0° | −34° |
 | Bucket | E uncurls | D curls | −125° to 0° | −53° |
+| Blade | R raises | F lowers | −26° to +9° | −7° |
 
-All three hinges rotate about local **+X**. The model uses meters and faces **−Y** in Blender and **+Z** in Godot. At the source pose it is approximately 1.69 m wide, 4.12 m long, and 2.12 m high. Each pivot's position is the center of the corresponding pin, measured from the mesh.
+The hinges rotate about local **+X**. The model uses meters and faces **−Y** in Blender and **+Z** in Godot. At the source pose it is approximately 1.69 m wide, 4.12 m long, and 2.12 m high. Each pivot's position is the center of the corresponding pin, measured from the mesh.
 
 | Pivot | Blender pin center (X, Y, Z) in meters | Blender rotation limits |
 | --- | --- | --- |
 | Boom | (−0.13419, −0.78567, 0.82373) | −32° to +20° |
 | Stick | (−0.13419, −2.79864, 1.83340) | −84° to 0° |
 | Bucket | (−0.13419, −2.00205, 0.98071) | −130° to −5° |
+| Blade | (0.0055, −0.3267, 0.2539) | −26° to +9° |
 
 The saved Blender pose is 0° at the boom and stick and −5° at the bucket. Godot treats that pose as 0° for each joint. The boom, stick, and bucket cylinders pivot at their attachment pins. The bucket linkage uses fixed-length rocker and coupler links, and the hoses flex between their attachment frames.
 

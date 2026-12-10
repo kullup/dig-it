@@ -40,12 +40,6 @@ func _ready() -> void:
 		obstacle.create_trimesh_collision()
 
 
-func is_near(world_point: Vector3, reach: float) -> bool:
-	var point := to_local(world_point)
-	return (absf(point.x) <= WIDTH_STATIONS[-1] + reach and point.z >= -reach
-		and point.z <= OBSTACLES[-1][-1].x + reach)
-
-
 func height_above_ground(world_point: Vector3) -> float:
 	var point := to_local(world_point)
 	if absf(point.x) >= WIDTH_STATIONS[-1]:
@@ -86,8 +80,17 @@ func _add_cell(surface: SurfaceTool, start: Vector3, end: Vector3, column: int, 
 	elif column == 1 or column == WIDTH_STATIONS.size() - 3:
 		color = EDGE_COLOR
 	color = color.srgb_to_linear()
+	# A shoulder cell can contain one flat triangle alongside a raised one.
+	# Omit the coplanar face so it cannot flicker against the ground plane.
+	if maxf(a.y, maxf(b.y, c.y)) > 0.0:
+		_add_triangle(surface, a, b, c, color)
+	if maxf(b.y, maxf(d.y, c.y)) > 0.0:
+		_add_triangle(surface, b, d, c, color)
+
+
+func _add_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	surface.set_smooth_group(-1)
-	for point in [a, b, c, b, d, c]:
+	for point in [a, b, c]:
 		surface.set_color(color)
 		surface.add_vertex(point)
 
