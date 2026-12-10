@@ -7,6 +7,8 @@ const UNDERCARRIAGE_PATH := ^"Model/Undercarriage/UndercarriageMesh"
 const MAX_CHASSIS_TIP := deg_to_rad(18.0)
 const CONTACT_SOLVE_STEPS := 14
 const BUCKET_CLEARANCE := 0.0001
+const SoilPile := preload("res://soil_pile.gd")
+const BucketSoil := preload("res://excavator_bucket_soil.gd")
 
 @export var starting_angles_degrees := Vector3(-9.0, -34.0, -53.0)
 @export var speed_degrees_per_second := Vector3(26.0, 48.0, 64.0)
@@ -15,6 +17,7 @@ const BUCKET_CLEARANCE := 0.0001
 @export var cab_turn_speed_degrees := 50.0
 @export var drive_limit := 71.0
 @export var ground_height := 0.0
+@export var soil_pile: SoilPile
 
 @onready var upper_body: Node3D = get_node_or_null(BASE_PATH)
 @onready var _model: Node3D = $Model
@@ -51,6 +54,7 @@ var _bucket_mesh: MeshInstance3D
 var _bucket_support := PackedVector3Array()
 var _ground_support := PackedVector3Array()
 var _rest_ground_height: float
+var _bucket_soil: BucketSoil
 
 
 class HoseBinding:
@@ -67,6 +71,8 @@ func _ready() -> void:
 
 	var initial_angles := starting_angles_degrees.clamp(MIN_ANGLES, MAX_ANGLES)
 	if _apply_pose(initial_angles):
+		if soil_pile != null:
+			_bucket_soil = BucketSoil.new(_bucket, soil_pile)
 		set_physics_process(true)
 
 
@@ -150,6 +156,8 @@ func _physics_process(delta: float) -> void:
 	# Check the modifier independently so Shift can switch an already-held key.
 	if Input.is_key_pressed(KEY_SHIFT):
 		_drive(delta)
+		if _bucket_soil != null:
+			_bucket_soil.step(false, delta)
 		return
 
 	var direction := Vector3(
@@ -157,11 +165,17 @@ func _physics_process(delta: float) -> void:
 		Input.get_axis(&"stick_extend", &"stick_tuck"),
 		Input.get_axis(&"bucket_uncurl", &"bucket_curl")
 	)
+	if _bucket_soil != null:
+		direction -= direction.max(Vector3.ZERO) * _bucket_soil.resistance
 	var next_angles := (_angles + direction * speed_degrees_per_second * delta).clamp(
 		MIN_ANGLES, MAX_ANGLES
 	)
 	if next_angles != _angles and not _apply_pose(next_angles):
 		set_physics_process(false)
+		return
+	if _bucket_soil != null:
+		var cutting := direction.x > 0.0 or direction.y > 0.0 or direction.z > 0.0
+		_bucket_soil.step(cutting, delta)
 
 
 func _drive(delta: float) -> void:

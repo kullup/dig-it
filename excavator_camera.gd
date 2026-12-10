@@ -6,7 +6,7 @@ const CAB_HOME := Vector2(PI, deg_to_rad(-12.0))
 @export var chassis: Node3D
 @export var upper_body: Node3D
 @export var cab_eye := Vector3(0.085, 1.19, 0.045)
-@export var orbit_distance := 6.5
+@export var orbit_distance := 7.1
 @export var mouse_sensitivity := 0.003
 
 var _first_person := false
@@ -53,7 +53,7 @@ func _update_view() -> void:
 		global_transform = Transform3D(cab_transform.basis * look_basis, cab_transform * cab_eye)
 		fov = 70.0
 	else:
-		var target := chassis.to_global(Vector3(0.0, 1.1, 0.35))
+		var target := chassis.to_global(Vector3(0.0, 1.0, 1.25))
 		var offset := Basis.from_euler(Vector3(-_orbit.y, _orbit.x, 0.0)).z * orbit_distance
 		global_position = target + chassis.global_basis * offset
 		look_at(target)

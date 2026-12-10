@@ -14,6 +14,12 @@ Open `project.godot` in Godot 4 and press **F6** with `main.tscn` open, or **F5*
 
 The two belts circulate as you drive or turn, leaving dirt tread marks on the ground. The oldest marks are reused during long drives.
 
+### Digging the pile
+
+From the starting position, hold **W + E** for about three quarters of a second to reach out and open the bucket. Hold **A** until the teeth enter the pile. Use **S + D** to pull the teeth through the soil, then **Q + D** to raise and curl the bucket. To dump beside the pile, slew the cab with **Shift + Q** or **Shift + E**, then extend and open with **W + E**.
+
+The teeth cut a groove across their width and slow down under load. Loose soil slumps into steep cuts. The bucket has a finite capacity and spills as it tips. Fallen clumps accumulate wherever they land, so you can dig into the deposited soil again.
+
 | Joint | Negative rotation | Positive rotation | Godot travel from asset rest | Initial play angle |
 | --- | --- | --- | --- | --- |
 | Boom | Q raises | A lowers | −32° to +20° | −9° |

@@ -1,8 +1,9 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="PackedScene" path="res://excavator.tscn" id="1_excavator"]
 [ext_resource type="Texture2D" path="res://textures/prototype_light/texture_13.png" id="2_ground"]
 [ext_resource type="Script" path="res://excavator_camera.gd" id="3_camera"]
+[ext_resource type="Script" path="res://soil_pile.gd" id="4_soil"]
 
 [sub_resource type="Environment" id="Environment_site"]
 background_mode = 1
@@ -30,8 +31,13 @@ environment = SubResource("Environment_site")
 cast_shadow = 0
 mesh = SubResource("Plane_ground")
 
-[node name="Excavator" parent="." instance=ExtResource("1_excavator")]
+[node name="SoilPile" type="Node3D" parent="."]
+position = Vector3(-0.13, 0, 3.43)
+script = ExtResource("4_soil")
+
+[node name="Excavator" parent="." node_paths=PackedStringArray("soil_pile") instance=ExtResource("1_excavator")]
 position = Vector3(0, 0.00066, 0)
+soil_pile = NodePath("../SoilPile")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-47, 42, 0)
