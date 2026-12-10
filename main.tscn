@@ -1,12 +1,13 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene format=3 uid="uid://d1bryvvtfea3w"]
 
 [ext_resource type="PackedScene" path="res://excavator.tscn" id="1_excavator"]
-[ext_resource type="Texture2D" path="res://textures/prototype_light/texture_13.png" id="2_ground"]
-[ext_resource type="Script" path="res://excavator_camera.gd" id="3_camera"]
-[ext_resource type="Script" path="res://soil_pile.gd" id="4_soil"]
-[ext_resource type="Script" path="res://parcours.gd" id="5_course"]
-[ext_resource type="Script" path="res://brick_wall.gd" id="6_wall"]
-[ext_resource type="Shader" path="res://vignette.gdshader" id="7_vignette"]
+[ext_resource type="Texture2D" uid="uid://b84sjgjwfek44" path="res://textures/prototype_light/texture_13.png" id="2_ground"]
+[ext_resource type="Script" uid="uid://cstcbfe4vdcqg" path="res://excavator_camera.gd" id="3_camera"]
+[ext_resource type="Script" uid="uid://c6egww6k5p2mt" path="res://soil_pile.gd" id="4_soil"]
+[ext_resource type="Script" uid="uid://bbsur55ksyut1" path="res://parcours.gd" id="5_course"]
+[ext_resource type="Script" uid="uid://blkxta88mc7m1" path="res://brick_wall.gd" id="6_wall"]
+[ext_resource type="Shader" uid="uid://dxhe61sasyml1" path="res://vignette.gdshader" id="7_vignette"]
+[ext_resource type="Script" path="res://settings_menu.gd" id="8_settings"]
 
 [sub_resource type="Gradient" id="Gradient_site_grade"]
 offsets = PackedFloat32Array(0, 0.2, 0.5, 0.8, 1)
@@ -42,8 +43,8 @@ adjustment_color_correction = SubResource("GradientTexture_site_grade")
 albedo_color = Color(0.57, 0.59, 0.61, 1)
 albedo_texture = ExtResource("2_ground")
 roughness = 0.94
-texture_filter = 5
 uv1_scale = Vector3(75, 75, 1)
+texture_filter = 5
 
 [sub_resource type="PlaneMesh" id="Plane_ground"]
 material = SubResource("Material_ground")
@@ -67,74 +68,79 @@ size = Vector3(0.05, 0.67, 0.05)
 dof_blur_far_enabled = true
 dof_blur_far_distance = 10.5
 dof_blur_far_transition = 6.0
-dof_blur_amount = 0.065
+dof_blur_amount = 0.05
+
+[sub_resource type="CameraAttributesPractical" id="CameraAttributes_cab"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 6.5
+dof_blur_far_transition = 7.0
+dof_blur_amount = 0.035
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
 shader = ExtResource("7_vignette")
+shader_parameter/strength = 0.32
 
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node3D" unique_id=1692054473]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1874585854]
 environment = SubResource("Environment_site")
 
-[node name="Ground" type="MeshInstance3D" parent="."]
+[node name="Ground" type="MeshInstance3D" parent="." unique_id=1664698030]
 cast_shadow = 0
 mesh = SubResource("Plane_ground")
 
-[node name="SolidGround" type="StaticBody3D" parent="Ground"]
+[node name="SolidGround" type="StaticBody3D" parent="Ground" unique_id=1834146288]
 collision_mask = 0
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground/SolidGround"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground/SolidGround" unique_id=1214015944]
 shape = SubResource("Shape_ground")
 
-[node name="SoilPile" type="Node3D" parent="." node_paths=PackedStringArray("parcours")]
-position = Vector3(-0.13, 0, 3.43)
+[node name="SoilPile" type="Node3D" parent="." unique_id=663983570 node_paths=PackedStringArray("parcours")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 0, 3.43)
 script = ExtResource("4_soil")
 parcours = NodePath("../Parcours")
 
-[node name="Parcours" type="Node3D" parent="."]
-position = Vector3(-4.85, 0, -2.6)
+[node name="Parcours" type="Node3D" parent="." unique_id=2054799168]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.85, 0, -2.6)
 script = ExtResource("5_course")
 
-[node name="CourseSign" type="Node3D" parent="."]
-position = Vector3(-2.24, 0.64, -2.78)
-rotation_degrees = Vector3(0, 58, 0)
+[node name="CourseSign" type="Node3D" parent="." unique_id=1858361647]
+transform = Transform3D(0.52991927, 0, 0.8480481, 0, 1, 0, -0.8480481, 0, 0.52991927, -2.24, 0.64, -2.78)
 
-[node name="Board" type="MeshInstance3D" parent="CourseSign"]
+[node name="Board" type="MeshInstance3D" parent="CourseSign" unique_id=313876998]
 mesh = SubResource("Box_sign")
 
-[node name="Post" type="MeshInstance3D" parent="CourseSign"]
-position = Vector3(0, -0.31, 0)
+[node name="Post" type="MeshInstance3D" parent="CourseSign" unique_id=1785434363]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.31, 0)
 mesh = SubResource("Box_post")
 
-[node name="Label" type="Label3D" parent="CourseSign"]
-position = Vector3(0, 0, 0.03)
+[node name="Label" type="Label3D" parent="CourseSign" unique_id=1315060503]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.03)
 pixel_size = 0.0033
 modulate = Color(1, 0.85, 0.53, 1)
 text = "DRIVE COURSE"
 font_size = 42
 outline_size = 0
 
-[node name="BrickWall" type="Node3D" parent="."]
-position = Vector3(2.75, 0, 2.48)
-rotation_degrees = Vector3(0, 48, 0)
+[node name="BrickWall" type="Node3D" parent="." unique_id=1127383325]
+transform = Transform3D(0.66913056, 0, 0.74314487, 0, 1, 0, -0.74314487, 0, 0.66913056, 2.75, 0, 2.48)
 script = ExtResource("6_wall")
 
-[node name="Excavator" parent="." node_paths=PackedStringArray("soil_pile", "parcours") instance=ExtResource("1_excavator")]
-position = Vector3(0, 0.00066, 0)
+[node name="Excavator" parent="." unique_id=1704553655 node_paths=PackedStringArray("soil_pile", "parcours") instance=ExtResource("1_excavator")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.00066, 0)
 soil_pile = NodePath("../SoilPile")
 parcours = NodePath("../Parcours")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-47, 42, 0)
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=495606613]
+transform = Transform3D(0.7431448, -0.48937115, 0.456346, 0, 0.6819984, 0.7313537, -0.6691306, -0.54350173, 0.50682354, 0, 0, 0)
 light_color = Color(1, 0.95, 0.86, 1)
 light_energy = 1.12
 shadow_enabled = true
 shadow_blur = 1.4
-directional_shadow_max_distance = 15.0
 directional_shadow_mode = 1
+directional_shadow_max_distance = 15.0
 
-[node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("chassis", "chassis_model", "upper_body")]
+[node name="Camera" type="Camera3D" parent="." unique_id=1948967069 node_paths=PackedStringArray("chassis", "chassis_model", "upper_body")]
 physics_interpolation_mode = 2
 attributes = SubResource("CameraAttributes_orbit")
 current = true
@@ -144,10 +150,11 @@ script = ExtResource("3_camera")
 chassis = NodePath("../Excavator")
 chassis_model = NodePath("../Excavator/Model")
 upper_body = NodePath("../Excavator/Model/Undercarriage/Base")
+cab_attributes = SubResource("CameraAttributes_cab")
 
-[node name="Vignette" type="CanvasLayer" parent="."]
+[node name="Vignette" type="CanvasLayer" parent="." unique_id=705104556]
 
-[node name="Overlay" type="ColorRect" parent="Vignette"]
+[node name="Overlay" type="ColorRect" parent="Vignette" unique_id=1593090922]
 material = SubResource("ShaderMaterial_vignette")
 anchors_preset = 15
 anchor_right = 1.0
@@ -155,3 +162,8 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="SettingsMenu" type="CanvasLayer" parent="."]
+process_mode = 3
+layer = 10
+script = ExtResource("8_settings")

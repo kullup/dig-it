@@ -9,17 +9,31 @@ const CAB_HOME := Vector2(PI, deg_to_rad(-12.0))
 @export var cab_eye := Vector3(0.085, 1.19, 0.045)
 @export var orbit_distance := 7.1
 @export var mouse_sensitivity := 0.003
+@export var cab_attributes: CameraAttributesPractical
 
 var _first_person := false
 var _orbit := ORBIT_HOME
 var _look := CAB_HOME
 
 @onready var _orbit_attributes := attributes
+@onready var _orbit_blur := (_orbit_attributes as CameraAttributesPractical).dof_blur_amount
+@onready var _cab_blur := cab_attributes.dof_blur_amount
 
 
 func _ready() -> void:
+	_orbit_attributes = _orbit_attributes.duplicate()
+	cab_attributes = cab_attributes.duplicate()
+	attributes = _orbit_attributes
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_update_view()
+
+
+func set_depth_of_field(strength: float) -> void:
+	var orbit := _orbit_attributes as CameraAttributesPractical
+	orbit.dof_blur_far_enabled = strength > 0.0
+	orbit.dof_blur_amount = _orbit_blur * strength
+	cab_attributes.dof_blur_far_enabled = strength > 0.0
+	cab_attributes.dof_blur_amount = _cab_blur * strength
 
 
 func _process(_delta: float) -> void:
@@ -29,15 +43,13 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_camera"):
 		_first_person = not _first_person
-		attributes = null if _first_person else _orbit_attributes
+		attributes = cab_attributes if _first_person else _orbit_attributes
 	elif event.is_action_pressed(&"recenter_camera"):
 		if _first_person:
 			_look = CAB_HOME
 		else:
 			_orbit = ORBIT_HOME
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event.is_action_pressed(&"ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

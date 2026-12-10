@@ -11,19 +11,21 @@ Open `project.godot` in Godot 4 and press **F6** with `main.tscn` open, or **F5*
 | Tab | Switch between third person and the operator's seat |
 | Mouse | Orbit in third person or look around in first person |
 | Right click | Recenter the active view |
-| Escape / left click | Release / recapture the mouse |
+| Escape | Pause and open settings, or resume |
+
+Settings apply immediately and are saved when you resume. Adjust depth of field, look sensitivity, 3D render scale, and vignette. Depth of field defaults to 25%. Set it to 0% to disable it.
 
 The two belts circulate as you drive or turn, leaving dirt tread marks on the ground. The oldest marks are reused during long drives.
 
 ### Driving the obstacle course
 
-Start at the near end of the yellow-edged lane beside the pile. Use **Shift + S** to back up a few meters, **Shift + D** to turn toward the lane, and **Shift + W** to drive across. Turn back with **Shift + A** to line up with the course. Raise the blade with **R**, raise the boom with **Q**, and curl the bucket with **D** for clearance.
+Start at the near end of the yellow-edged lane beside the pile. Use **Shift + S** to back up a few meters, **Shift + D** to turn toward the lane, and **Shift + W** to drive across. Turn back with **Shift + A** to line up with the course. Raise the blade with **R**, raise the boom with **A**, and curl the bucket with **D** for clearance.
 
 Cross the twin rollers, climb the tabletop, then steer through the alternating banks. Climbing slows the tracks, the chassis rocks when one track climbs higher than the other, and releasing the throttle brings the machine to a stop on the slope. You can run the course in either direction.
 
 ### Digging the pile
 
-From the starting position, hold **W + E** for about three quarters of a second to reach out and open the bucket. Hold **A** until the teeth enter the pile. Use **S + D** to pull the teeth through the soil, then **Q + D** to raise and curl the bucket. To dump beside the pile, slew the cab with **Shift + Q** or **Shift + E**, then extend and open with **W + E**.
+From the starting position, hold **W + E** for about three quarters of a second to reach out and open the bucket. Hold **Q** until the teeth enter the pile. Use **S + D** to pull the teeth through the soil, then **A + D** to raise and curl the bucket. To dump beside the pile, slew the cab with **Shift + Q** or **Shift + E**, then extend and open with **W + E**.
 
 The teeth cut a groove across their width and slow down under load. Loose soil slumps into steep cuts. The bucket has a finite capacity and spills as it tips. Fallen clumps accumulate wherever they land, so you can dig into the deposited soil again.
 
@@ -31,15 +33,15 @@ Lower the blade with **F** until its edge is just above the ground, then hold **
 
 ### Demolishing the brick wall
 
-The wall to the right of the soil pile is 3 m wide, 1.5 m high and one brick thick. From the starting pose, hold **Shift + Q** for about a second to point the bucket at the wall. Hold **W + E** to reach into the wall, then **A** to rake through the bricks. The loaded arm joints slow while you press into bonded bricks and regain full speed as the bricks break away. Bricks above a gap fall when they lose their support.
+The wall to the right of the soil pile is 3 m wide, 1.5 m high and one brick thick. From the starting pose, hold **Shift + Q** for about a second to point the bucket at the wall. Hold **W + E** to reach into the wall, then **Q** to rake through the bricks. The loaded arm joints slow while you press into bonded bricks and regain full speed as the bricks break away. Bricks above a gap fall when they lose their support.
 
 To lead with the blade, slew the cab aside with **Shift + E** for about two seconds. Turn the tracks toward the wall with **Shift + A** for about a second, then drive through with **Shift + W**. The blade, tracks, undercarriage, and cab all push bricks and can break the wall on impact.
 
-To pick up the debris, bring the open bucket down beside the loose bricks. Hold **S + D** to scoop, then **Q** to lift. Slew the cab with **Shift + Q** or **Shift + E** with the bucket curled to carry the load. Use **W + E** to tip the bricks out. Loose bricks come to rest and move again on contact with the boom, stick, or bucket. Restart the scene to rebuild the wall.
+To pick up the debris, bring the open bucket down beside the loose bricks. Hold **S + D** to scoop, then **A** to lift. Slew the cab with **Shift + Q** or **Shift + E** with the bucket curled to carry the load. Use **W + E** to tip the bricks out. Loose bricks come to rest and move again on contact with the boom, stick, or bucket. Restart the scene to rebuild the wall.
 
 | Joint | Negative rotation | Positive rotation | Godot travel from asset rest | Initial play angle |
 | --- | --- | --- | --- | --- |
-| Boom | Q raises | A lowers | −32° to +20° | −9° |
+| Boom | A raises | Q lowers | −32° to +20° | −9° |
 | Stick | W extends | S tucks | −84° to 0° | −34° |
 | Bucket | E uncurls | D curls | −125° to 0° | −53° |
 | Blade | R raises | F lowers | −26° to +9° | −7° |
@@ -55,6 +57,6 @@ The hinges rotate about local **+X**. The model uses meters and faces **−Y** i
 
 The saved Blender pose is 0° at the boom and stick and −5° at the bucket. Godot treats that pose as 0° for each joint. The boom, stick, and bucket cylinders pivot at their attachment pins. The bucket linkage uses fixed-length rocker and coupler links, and the hoses flex between their attachment frames.
 
-Lower the boom with **A** until the bucket touches the ground. Extend the stick with **W** or open the bucket with **E** to bring it down sooner. Once the bucket makes contact, further downward movement levers the chassis away from the bucket, lifting the near end of the tracks. Raise the boom with **Q** to settle the tracks back down. If you slew the cab before lowering the arm, the chassis tips away from the new contact direction.
+Lower the boom with **Q** until the bucket touches the ground. Extend the stick with **W** or open the bucket with **E** to bring it down sooner. Once the bucket makes contact, further downward movement levers the chassis away from the bucket, lifting the near end of the tracks. Raise the boom with **A** to settle the tracks back down. If you slew the cab before lowering the arm, the chassis tips away from the new contact direction.
 
 `excavator.tscn` wraps the imported model and owns the controller. Set the initial joint angles and movement speeds in the wrapper's Inspector. In the rigged Blender file, **Undercarriage** holds the tracks and blade, and **Base** pivots on the center of the slew ring. The cab, arm, and hoses follow **Base**. The Blender file keeps the source mesh and its materials in the hidden **Original Mesh** collection. The rig uses glTF-compatible versions of the procedural materials and retains the original logo.

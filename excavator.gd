@@ -254,8 +254,8 @@ func _drive(delta: float, driving: bool) -> float:
 	var steering := 0.0
 	if driving:
 		throttle = Input.get_axis(&"stick_tuck", &"stick_extend")
-		steering = Input.get_axis(&"bucket_curl", &"boom_lower")
-		var slew := Input.get_axis(&"bucket_uncurl", &"boom_raise")
+		steering = Input.get_axis(&"bucket_curl", &"boom_raise")
+		var slew := Input.get_axis(&"bucket_uncurl", &"boom_lower")
 		if not is_zero_approx(slew):
 			upper_body.rotate_y(slew * deg_to_rad(cab_turn_speed_degrees) * delta)
 
