@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="PackedScene" path="res://excavator.tscn" id="1_excavator"]
 [ext_resource type="Texture2D" path="res://textures/prototype_light/texture_13.png" id="2_ground"]
@@ -6,15 +6,40 @@
 [ext_resource type="Script" path="res://soil_pile.gd" id="4_soil"]
 [ext_resource type="Script" path="res://parcours.gd" id="5_course"]
 [ext_resource type="Script" path="res://brick_wall.gd" id="6_wall"]
+[ext_resource type="Shader" path="res://vignette.gdshader" id="7_vignette"]
+
+[sub_resource type="Gradient" id="Gradient_site_grade"]
+offsets = PackedFloat32Array(0, 0.2, 0.5, 0.8, 1)
+colors = PackedColorArray(0.008, 0.012, 0.02, 1, 0.18, 0.198, 0.218, 1, 0.49, 0.5, 0.51, 1, 0.815, 0.8, 0.775, 1, 1, 0.99, 0.965, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture_site_grade"]
+gradient = SubResource("Gradient_site_grade")
 
 [sub_resource type="Environment" id="Environment_site"]
 background_mode = 1
-background_color = Color(0.42, 0.48, 0.54, 1)
+background_color = Color(0.38, 0.45, 0.51, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.67, 0.76, 0.88, 1)
 ambient_light_energy = 0.58
+tonemap_mode = 2
+tonemap_white = 1.8
+glow_enabled = true
+glow_intensity = 0.27
+glow_bloom = 0.05
+glow_hdr_threshold = 0.65
+glow_hdr_scale = 1.5
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.38, 0.45, 0.51, 1)
+fog_density = 1.0
+fog_depth_begin = 16.0
+fog_depth_end = 70.0
+adjustment_enabled = true
+adjustment_saturation = 0.94
+adjustment_color_correction = SubResource("GradientTexture_site_grade")
 
 [sub_resource type="StandardMaterial3D" id="Material_ground"]
+albedo_color = Color(0.57, 0.59, 0.61, 1)
 albedo_texture = ExtResource("2_ground")
 roughness = 0.94
 texture_filter = 5
@@ -37,6 +62,15 @@ size = Vector3(1.28, 0.29, 0.055)
 [sub_resource type="BoxMesh" id="Box_post"]
 material = SubResource("Material_sign")
 size = Vector3(0.05, 0.67, 0.05)
+
+[sub_resource type="CameraAttributesPractical" id="CameraAttributes_orbit"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 10.5
+dof_blur_far_transition = 6.0
+dof_blur_amount = 0.065
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
+shader = ExtResource("7_vignette")
 
 [node name="Main" type="Node3D"]
 
@@ -94,7 +128,7 @@ parcours = NodePath("../Parcours")
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-47, 42, 0)
 light_color = Color(1, 0.95, 0.86, 1)
-light_energy = 0.98
+light_energy = 1.12
 shadow_enabled = true
 shadow_blur = 1.4
 directional_shadow_max_distance = 15.0
@@ -102,6 +136,7 @@ directional_shadow_mode = 1
 
 [node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("chassis", "chassis_model", "upper_body")]
 physics_interpolation_mode = 2
+attributes = SubResource("CameraAttributes_orbit")
 current = true
 near = 0.03
 far = 160.0
@@ -109,3 +144,14 @@ script = ExtResource("3_camera")
 chassis = NodePath("../Excavator")
 chassis_model = NodePath("../Excavator/Model")
 upper_body = NodePath("../Excavator/Model/Undercarriage/Base")
+
+[node name="Vignette" type="CanvasLayer" parent="."]
+
+[node name="Overlay" type="ColorRect" parent="Vignette"]
+material = SubResource("ShaderMaterial_vignette")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

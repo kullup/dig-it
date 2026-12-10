@@ -14,6 +14,8 @@ var _first_person := false
 var _orbit := ORBIT_HOME
 var _look := CAB_HOME
 
+@onready var _orbit_attributes := attributes
+
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -27,6 +29,7 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_camera"):
 		_first_person = not _first_person
+		attributes = null if _first_person else _orbit_attributes
 	elif event.is_action_pressed(&"recenter_camera"):
 		if _first_person:
 			_look = CAB_HOME
